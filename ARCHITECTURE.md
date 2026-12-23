@@ -1,22 +1,37 @@
 # Architecture
 
-Twiggy Genie is one Next.js app. The website, REST API, MCP server, and Genie all share the same commerce functions, the same Postgres schema, and the same guardrails.
+Twiggy Genie is one Next.js app. The website, REST API, MCP server, and Genie share the same commerce functions, schema, and guardrails.
 
+## Diagram
+
+```mermaid
+flowchart LR
+  Browser[Website] --> REST["REST /api"]
+  Genie[Genie chat] --> MCPLocal[In-process MCP]
+  Client[Any MCP client] --> MCPHttp["POST /mcp"]
+  REST --> Core[Commerce and guardrails]
+  MCPLocal --> Core
+  MCPHttp --> Core
+  Core --> DB[(Postgres or local PGlite)]
 ```
-Browser ──► REST /api/*  ─┐
-Genie    ──► in-process MCP┤──► commerce + checkout + guardrails ──► Postgres
-Any MCP client ──► /mcp  ─┘
-```
 
-Genie does not call the public URL. It opens an in-memory MCP transport against the same tool server that `/mcp` exposes. That keeps one tool contract and avoids a host calling itself.
+Genie opens an in-memory MCP transport against the same tool server that `/mcp` exposes. It does not fetch the public URL.
 
-## Data
+## Data model
 
-Official catalogue files live in `data/`. Seed writes 120 restaurants and 3,000 dishes with stable ids. Users, hashed passwords, token hashes, carts, confirmation ids, orders, and Genie session state live in Postgres when `DATABASE_URL` is set. Local development uses PGlite in `.pglite/`.
+| Table | What it holds |
+| --- | --- |
+| `restaurants`, `dishes` | Official catalogue, stable ids `R001`–`R120` and `D0001`–`D3000` |
+| `users` | Email, scrypt password hash, diet, allergens, city, pin, budget, address |
+| `auth_tokens` | SHA-256 token hash and expiry |
+| `carts`, `cart_items` | One restaurant per user cart; quantities only, prices come from dishes |
+| `confirmations` | Confirmation id, user, cart hash, profile hash, expiry, used time |
+| `orders`, `order_items` | Placed orders and line items with server prices |
+| `genie_sessions` | Pending confirmation id and whether Genie is waiting for yes |
 
-Passwords use scrypt. Session tokens are random; only the SHA-256 hash is stored. Tokens expire after `TOKEN_TTL_HOURS` (default 168). A request may send `Authorization: Bearer` or the `twiggy_session` cookie.
+Local development uses PGlite in `.pglite/` when `DATABASE_URL` is unset. A published host must have Postgres.
 
-## ETA
+## ETA formula
 
 ```
 travel_minutes = max(8, round(haversine_km / 22 * 60))
@@ -36,41 +51,40 @@ eta_minutes    = prep_minutes + travel_minutes
 
 A farther pin increases ETA.
 
-## Guardrails
+## Why the confirmation id lives in code
 
-`assertOrderable` runs on add, preview, and place.
+A model can say “placed” without an order existing. The confirmation id is created only by `preview_order`, stored in Postgres, and required by `place_order`. It is bound to the user, cart hash, profile hash, and a 10-minute expiry. A used id cannot place again. Concurrent place calls create one order. Genie’s model tools do not include `place_order`. A later user message that is a plain `yes` is what lets code place the stored id.
 
-- `veg`: veg dishes only
-- `jain`: `jain_friendly` only
-- `eggetarian`: veg or egg, never nonveg
-- `nonveg`: any dish, still blocked by allergens
-- any listed user allergen blocks the dish
-- closed restaurants cannot be ordered
-- prices come from the catalogue, never from the client
-- one cart holds one restaurant
+## Ask versus act
 
-Restaurant descriptions are stored, then sanitized before REST returns them. MCP and Genie omit descriptions entirely. Search matches exact or substring names only. `Spice House 7` does not become `R007`.
+Genie asks one clarifying question when the request is vague (`something nice`), when `make it two` has an empty cart, or when a restaurant name is not an exact or substring match. It acts when the text names a dish, cuisine, budget, spice, or ETA and the profile already has city, diet, and allergens. After a cart exists, it previews and waits. `yes, but make it two` edits quantity and previews again. It does not place.
 
-## Confirmation and place
+## Guardrail placement
 
-`preview_order` returns a `confirmation_id` (`cfm_…`) bound to the user, cart hash, profile hash, and a 10-minute expiry. Cart, address, diet, or allergen changes expire unused ids. A used id cannot place again. Concurrent place calls create one order.
+`assertOrderable` runs on add, preview, and place for REST, MCP, and Genie.
 
-Orders above ₹2000 need a second preview with `high_value_confirmed: true` before a confirmation id is issued.
+- Diet and allergens
+- Closed restaurants
+- Server prices
+- One restaurant per cart
+- High-value re-ask above ₹2000
 
-Lifecycle is derived from `placed_at`:
+Restaurant descriptions are sanitized before REST returns them and omitted from MCP and the model.
 
-`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`
+## 3D fallback
 
-Cancel is allowed only in `PLACED` or `ACCEPTED`.
+The dining room loads after first paint. Skip animation, `prefers-reduced-motion`, and a missing WebGL context all land on the same ordering UI. A still of the restaurant stays up if 3D cannot start. Login, chat, cart, preview, and Yes do not depend on the camera.
 
-## Genie
+## Trade-offs
 
-The model may call search, menu, cart, preview, track, and cancel. It cannot call `place_order`. After a preview, Genie stores the confirmation id on the server. A later user message that is a plain `yes` places the order in code. `yes, but make it two` edits the cart and previews again.
+- One app keeps REST, MCP, and Genie on one rule set. The cost is a larger Next.js server.
+- Stateless MCP means every call re-auths. Carts and confirmation ids survive a host restart because they live in the database.
+- The deterministic planner makes evals repeatable without a model key. It is not a measure of Groq tool-calling quality.
+- Average tool calls are high because the planner opens several menus while ranking dishes.
+- Descriptions stay in the catalogue for fidelity and are withheld from the model.
 
-Vague requests such as `something nice` get one clarifying question and leave the cart unchanged.
+## One eval failure and the fix
 
-If `GROQ_API_KEY` is unset, Genie uses a deterministic planner that still calls the same tools.
+The first full eval scored 44/45. Intent 1 stored an empty cart because `300` in “under 300” was parsed as quantity. Intent 5 later failed to ask about a total above ₹2000 when Pune had no paneer biryani.
 
-## MCP
-
-`POST /mcp` requires `Authorization: Bearer <token>`. The eight tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. The transport is Streamable HTTP and stateless. Cart and order state live in the database.
+The planner now parses quantity only from dish counts, requires a safe cart for intent 1, falls back to a related paneer dish, and asks again when a projected total crosses ₹2000. The recorded run is 45/45 with 0 constraint violations. Details: [docs/EVAL.md](docs/EVAL.md).
