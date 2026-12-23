@@ -1,0 +1,236 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { api, formatApiError, normalizeDishes, normalizeRestaurants } from "@/components/genie/api";
+import { AllergenChips, Rupee, VegMark } from "@/components/genie/dish-meta";
+import { CUISINES, type Dish, type Restaurant } from "@/components/genie/types";
+
+function dishVisible(
+  dish: Dish,
+  diet: string | undefined,
+  allergens: string[] | undefined,
+  vegOnly: boolean,
+) {
+  if (vegOnly && dish.veg_type !== "veg") return false;
+  if (diet === "veg" && dish.veg_type !== "veg") return false;
+  if (diet === "jain" && dish.jain_friendly !== true) return false;
+  if (diet === "eggetarian" && dish.veg_type === "nonveg") return false;
+  const blocked = new Set((allergens ?? []).map((item) => item.toLowerCase()));
+  return !(dish.allergens ?? []).some((allergen) => blocked.has(allergen.toLowerCase()));
+}
+
+export function MenuBrowser({
+  city,
+  diet,
+  allergens,
+  disabled,
+  onAdded,
+}: {
+  city?: string;
+  diet?: string;
+  allergens?: string[];
+  disabled?: boolean;
+  onAdded: () => void;
+}) {
+  const [q, setQ] = useState("");
+  const [cuisine, setCuisine] = useState("");
+  const [veg, setVeg] = useState(true);
+  const [maxPrice, setMaxPrice] = useState("300");
+  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
+  const [selected, setSelected] = useState<Restaurant | null>(null);
+  const [dishes, setDishes] = useState<Dish[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function search() {
+    setBusy(true);
+    setError(null);
+    const params = new URLSearchParams();
+    if (city) params.set("city", city);
+    if (cuisine) params.set("cuisine", cuisine);
+    if (veg) params.set("veg", "true");
+    if (maxPrice) params.set("max_price", maxPrice);
+    if (q) params.set("q", q);
+    try {
+      const body = await api(`/api/restaurants?${params.toString()}`);
+      setRestaurants(normalizeRestaurants(body));
+    } catch (err) {
+      setRestaurants([]);
+      setError(formatApiError(err, "GET /api/restaurants"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openMenu(restaurant: Restaurant) {
+    setSelected(restaurant);
+    setBusy(true);
+    setError(null);
+    try {
+      const body = await api(`/api/restaurants/${encodeURIComponent(restaurant.id)}/menu`);
+      setDishes(normalizeDishes(body));
+    } catch (err) {
+      setDishes([]);
+      setError(formatApiError(err, `GET /api/restaurants/${restaurant.id}/menu`));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addDish(dish: Dish) {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/api/cart", {
+        method: "POST",
+        body: JSON.stringify({ dish_id: dish.id, quantity: 1 }),
+      });
+      onAdded();
+    } catch (err) {
+      setError(formatApiError(err, "POST /api/cart"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="bg-card/95 shadow-lg backdrop-blur-sm">
+      <CardHeader>
+        <CardTitle>Order from the menu</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-3">
+        {disabled ? (
+          <p className="text-sm text-muted-foreground">Log in to browse kitchens and add dishes.</p>
+        ) : null}
+        {error ? (
+          <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid gap-1">
+            <Label htmlFor="menu-q">Search</Label>
+            <Input
+              id="menu-q"
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              placeholder="Dosa, chaat, biryani"
+            />
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="menu-cuisine">Cuisine</Label>
+            <select
+              id="menu-cuisine"
+              className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+              value={cuisine}
+              onChange={(event) => setCuisine(event.target.value)}
+            >
+              <option value="">Any cuisine</option>
+              {CUISINES.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="menu-price">Max dish price (₹)</Label>
+            <Input
+              id="menu-price"
+              type="number"
+              value={maxPrice}
+              onChange={(event) => setMaxPrice(event.target.value)}
+            />
+          </div>
+          <label className="flex items-end gap-2 pb-1 text-sm">
+            <input type="checkbox" checked={veg} onChange={(event) => setVeg(event.target.checked)} />
+            Veg only
+          </label>
+        </div>
+        <Button type="button" onClick={() => void search()} disabled={disabled || busy}>
+          Find restaurants
+        </Button>
+        {selected ? (
+          <div className="grid gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-medium">
+                {selected.name} · {selected.id}
+              </p>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setSelected(null)}>
+                Back to list
+              </Button>
+            </div>
+            {dishes.filter((dish) => dishVisible(dish, diet, allergens, veg)).length === 0 && !error ? (
+              <p className="text-sm text-muted-foreground">No dishes on this menu match the current diet and allergens.</p>
+            ) : null}
+            <ul className="grid max-h-72 gap-2 overflow-y-auto">
+              {dishes.filter((dish) => dishVisible(dish, diet, allergens, veg)).map((dish) => (
+                <li key={dish.id} className="rounded-lg border bg-background/70 p-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="font-medium">{dish.name}</p>
+                      <p className="text-xs text-muted-foreground">{dish.id}</p>
+                    </div>
+                    <p className="font-medium">
+                      <Rupee value={dish.price} />
+                    </p>
+                  </div>
+                  <div className="mt-1 flex flex-wrap items-center gap-2">
+                    <VegMark vegType={dish.veg_type} />
+                    {dish.jain_friendly ? <span className="text-xs">Jain-friendly</span> : null}
+                    {typeof dish.spice_level === "number" ? (
+                      <span className="text-xs">Spice {dish.spice_level}</span>
+                    ) : null}
+                    {typeof dish.prep_minutes === "number" ? (
+                      <span className="text-xs">{dish.prep_minutes} min prep</span>
+                    ) : null}
+                  </div>
+                  <div className="mt-1">
+                    <AllergenChips allergens={dish.allergens} />
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="mt-2"
+                    disabled={disabled || busy}
+                    onClick={() => void addDish(dish)}
+                  >
+                    Add to cart
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <ul className="grid max-h-72 gap-2 overflow-y-auto">
+            {restaurants.map((restaurant) => (
+              <li key={restaurant.id}>
+                <button
+                  type="button"
+                  className="w-full rounded-lg border bg-background/70 p-2 text-left"
+                  onClick={() => void openMenu(restaurant)}
+                  disabled={disabled || busy}
+                >
+                  <p className="font-medium">
+                    {restaurant.name} · {restaurant.id}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {restaurant.cuisine ?? "Kitchen"}
+                    {restaurant.city ? ` · ${restaurant.city}` : ""}
+                    {typeof restaurant.rating === "number" ? ` · ${restaurant.rating}★` : ""}
+                    {restaurant.is_open === false ? " · Closed" : ""}
+                    {typeof restaurant.eta === "number" ? ` · ETA ${restaurant.eta} min` : ""}
+                  </p>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
