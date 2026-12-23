@@ -1,0 +1,217 @@
+import "server-only";
+
+import { mkdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { PGlite } from "@electric-sql/pglite";
+import pg from "pg";
+
+type QueryResult<T> = { rows: T[]; rowCount: number };
+
+export type SqlClient = {
+  query: <T = Record<string, unknown>>(text: string, params?: unknown[]) => Promise<QueryResult<T>>;
+  exec: (text: string) => Promise<void>;
+};
+
+type DbHandle = {
+  kind: "pg" | "pglite";
+  query: SqlClient["query"];
+  exec: SqlClient["exec"];
+  transaction: <T>(fn: (tx: SqlClient) => Promise<T>) => Promise<T>;
+  close: () => Promise<void>;
+};
+
+const globalStore = globalThis as typeof globalThis & {
+  __twiggyDb?: DbHandle;
+  __twiggyReady?: Promise<void>;
+  __twiggyBootstrapping?: boolean;
+};
+
+function dataDir(): string {
+  return process.env.PGLITE_DATA_DIR || path.join(process.cwd(), ".pglite");
+}
+
+function wrapPg(client: pg.Pool | pg.PoolClient): SqlClient {
+  return {
+    async query<T>(text: string, params?: unknown[]) {
+      const result = await client.query(text, params);
+      return { rows: result.rows as T[], rowCount: result.rowCount ?? result.rows.length };
+    },
+    async exec(text: string) {
+      await client.query(text);
+    },
+  };
+}
+
+function wrapPglite(db: PGlite): SqlClient {
+  return {
+    async query<T>(text: string, params?: unknown[]) {
+      const result = await db.query<T>(text, params);
+      return { rows: result.rows as T[], rowCount: result.rows.length };
+    },
+    async exec(text: string) {
+      await db.exec(text);
+    },
+  };
+}
+
+async function openHandle(): Promise<DbHandle> {
+  const databaseUrl = process.env.DATABASE_URL?.trim();
+  if (databaseUrl) {
+    const pool = new pg.Pool({ connectionString: databaseUrl });
+    const sql = wrapPg(pool);
+    return {
+      kind: "pg",
+      query: sql.query,
+      exec: sql.exec,
+      async transaction<T>(fn: (tx: SqlClient) => Promise<T>) {
+        const client = await pool.connect();
+        const tx = wrapPg(client);
+        try {
+          await client.query("BEGIN");
+          const result = await fn(tx);
+          await client.query("COMMIT");
+          return result;
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+      },
+      async close() {
+        await pool.end();
+      },
+    };
+  }
+
+  const dir = dataDir();
+  mkdirSync(dir, { recursive: true });
+  const pglite = new PGlite(dir);
+  await pglite.waitReady;
+  const sql = wrapPglite(pglite);
+  return {
+    kind: "pglite",
+    query: sql.query,
+    exec: sql.exec,
+    async transaction<T>(fn: (tx: SqlClient) => Promise<T>) {
+      return pglite.transaction(async (tx) => {
+        const client: SqlClient = {
+          async query<R>(text: string, params?: unknown[]) {
+            const result = await tx.query<R>(text, params);
+            return { rows: result.rows as R[], rowCount: result.rows.length };
+          },
+          async exec(text: string) {
+            await tx.exec(text);
+          },
+        };
+        return fn(client);
+      });
+    },
+    async close() {
+      await pglite.close();
+    },
+  };
+}
+
+async function getHandle(): Promise<DbHandle> {
+  if (!globalStore.__twiggyDb) {
+    globalStore.__twiggyDb = await openHandle();
+  }
+  return globalStore.__twiggyDb;
+}
+
+async function migrate(handle: DbHandle): Promise<void> {
+  const sql = readFileSync(path.join(process.cwd(), "migrations", "001_init.sql"), "utf8");
+  await handle.exec(sql);
+  await handle.query(
+    `INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,
+    ["001_init"],
+  );
+}
+
+export async function ensureReady(): Promise<void> {
+  if (!globalStore.__twiggyReady) {
+    globalStore.__twiggyReady = (async () => {
+      globalStore.__twiggyBootstrapping = true;
+      try {
+        const handle = await getHandle();
+        await migrate(handle);
+        const { seedCatalogue } = await import("./seed");
+        await seedCatalogue();
+      } finally {
+        globalStore.__twiggyBootstrapping = false;
+      }
+    })().catch((error) => {
+      globalStore.__twiggyReady = undefined;
+      globalStore.__twiggyBootstrapping = false;
+      throw error;
+    });
+  }
+  await globalStore.__twiggyReady;
+}
+
+async function readyHandle(): Promise<DbHandle> {
+  if (!globalStore.__twiggyBootstrapping) {
+    await ensureReady();
+  }
+  return getHandle();
+}
+
+export async function query<T = Record<string, unknown>>(
+  text: string,
+  params?: unknown[],
+): Promise<QueryResult<T>> {
+  const handle = await readyHandle();
+  return handle.query<T>(text, params);
+}
+
+export async function exec(text: string): Promise<void> {
+  const handle = await readyHandle();
+  await handle.exec(text);
+}
+
+export async function transaction<T>(fn: (tx: SqlClient) => Promise<T>): Promise<T> {
+  const handle = await readyHandle();
+  return handle.transaction(fn);
+}
+
+export async function closeDb(): Promise<void> {
+  const handle = globalStore.__twiggyDb;
+  globalStore.__twiggyDb = undefined;
+  globalStore.__twiggyReady = undefined;
+  if (handle) {
+    await handle.close();
+  }
+}
+
+export function asNumber(value: unknown): number {
+  return typeof value === "number" ? value : Number(value);
+}
+
+export function asNumberOrNull(value: unknown): number | null {
+  if (value == null) return null;
+  const n = asNumber(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+export function asBoolean(value: unknown): boolean {
+  return value === true || value === "t" || value === "true";
+}
+
+export function asStringArray(value: unknown): string[] {
+  if (Array.isArray(value)) return value.map(String);
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+export function asIso(value: unknown): string {
+  if (value instanceof Date) return value.toISOString();
+  return new Date(String(value)).toISOString();
+}
