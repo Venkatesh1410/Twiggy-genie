@@ -133,7 +133,8 @@ async function currentUser(user: UserProfile): Promise<UserProfile> {
 }
 
 function omitDescription<T extends { description?: unknown }>(restaurant: T) {
-  const { description: _description, ...safe } = restaurant;
+  const safe = { ...restaurant };
+  delete safe.description;
   return safe;
 }
 

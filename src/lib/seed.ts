@@ -75,7 +75,23 @@ export async function seedCatalogue(): Promise<{ restaurants: number; dishes: nu
     }
   });
 
+  await seedDemoUser();
   return catalogueCounts();
+}
+
+async function seedDemoUser(): Promise<void> {
+  const existing = await query(`SELECT id FROM users WHERE email = $1`, ["demo@twiggy.local"]);
+  if (existing.rows[0]) return;
+  const { signup } = await import("./auth");
+  await signup({
+    email: "demo@twiggy.local",
+    password: "twiggy-demo",
+    name: "Demo diner",
+    diet: "veg",
+    allergens: ["peanut"],
+    city: "Bengaluru",
+    budget: 400,
+  });
 }
 
 export async function catalogueCounts(): Promise<{ restaurants: number; dishes: number }> {
