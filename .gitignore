@@ -39,6 +39,7 @@ yarn-error.log*
 # local databases and secrets
 .pglite/
 .pglite-test/
+.pglite-mcp-test/
 *.pem
 *.key
 
