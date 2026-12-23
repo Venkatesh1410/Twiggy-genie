@@ -4,11 +4,12 @@
   "private": true,
   "scripts": {
     "dev": "next dev -H 127.0.0.1 -p 43147",
-    "build": "next build",
+    "build": "next build && node scripts/migrate.mjs",
     "start": "next start -H 0.0.0.0",
     "lint": "eslint",
     "seed": "node --conditions react-server --experimental-strip-types --import ./tests/register.mjs scripts/seed.ts",
-    "test": "node --conditions react-server --experimental-strip-types --import ./tests/register.mjs --test tests/commerce.test.ts tests/mcp.test.ts"
+    "test": "node --conditions react-server --experimental-strip-types --import ./tests/register.mjs --test tests/commerce.test.ts tests/mcp.test.ts tests/genie.test.ts",
+    "eval": "node --experimental-strip-types scripts/eval.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",

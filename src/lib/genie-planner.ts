@@ -1,0 +1,388 @@
+import { dishAllowed } from "./guardrails";
+import {
+  dishNameMatches,
+  HIGH_VALUE_LIMIT,
+  parseRequest,
+  shouldAskClarifyingQuestion,
+  type ParsedRequest,
+} from "./genie-policy";
+import type { GenieMcpSession, ToolInvokeResult } from "./genie-tools";
+import type { CartView, UserProfile } from "./types";
+
+export type PlannerEmit = (event: Record<string, unknown>) => void;
+
+export type CandidateDish = {
+  dish_id: string;
+  name: string;
+  restaurant_id: string;
+  restaurant_name: string;
+  price: number;
+  spice_level: number;
+  veg_type: string;
+  jain_friendly: boolean;
+  allergens: string[];
+  prep_minutes: number;
+  rating: number;
+  eta_minutes: number | null;
+};
+
+type RestaurantHit = {
+  id: string;
+  name: string;
+  city: string;
+  cuisine: string;
+  is_open: boolean;
+  eta_minutes?: number | null;
+  lat?: number;
+  lng?: number;
+};
+
+function asRestaurants(data: Record<string, unknown>): RestaurantHit[] {
+  return Array.isArray(data.restaurants) ? (data.restaurants as RestaurantHit[]) : [];
+}
+
+function asDishes(data: Record<string, unknown>): Array<Record<string, unknown>> {
+  return Array.isArray(data.dishes) ? (data.dishes as Array<Record<string, unknown>>) : [];
+}
+
+function cartFrom(result: ToolInvokeResult): CartView | null {
+  if (result.cart) return result.cart;
+  const cart = result.data.cart;
+  if (cart && typeof cart === "object") return cart as CartView;
+  return null;
+}
+
+async function emitTool(
+  mcp: GenieMcpSession,
+  emit: PlannerEmit,
+  name: string,
+  args: Record<string, unknown>,
+  options?: { allowPlaceOrder?: boolean },
+): Promise<ToolInvokeResult> {
+  const id = `${name}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
+  emit({ type: "tool_call", id, name, args, status: "running" });
+  const result = await mcp.call(name, args, options);
+  emit({
+    type: "tool_result",
+    id,
+    name,
+    args,
+    result: result.summary,
+    status: result.isError ? "error" : "done",
+    error: result.isError ? result.text : undefined,
+  });
+  if (result.cart && (name === "add_to_cart" || name === "view_cart" || name === "update_cart" || name === "remove_from_cart" || name === "place_order")) {
+    emit({ type: "cart", cart: result.cart });
+  }
+  return result;
+}
+
+function scoreCandidate(candidate: CandidateDish, parsed: ParsedRequest): number {
+  let score = candidate.rating * 10;
+  if (parsed.dish && dishNameMatches(candidate.name, parsed.dish)) score += 50;
+  const tokens = (parsed.dish ?? "")
+    .toLowerCase()
+    .split(/\s+/)
+    .filter((token) => token.length > 2);
+  for (const token of tokens) {
+    if (candidate.name.toLowerCase().includes(token)) score += 35;
+  }
+  if (parsed.cuisine && candidate.name.toLowerCase().includes(parsed.cuisine.toLowerCase())) {
+    score += 10;
+  }
+  if (parsed.spiceMin != null && candidate.spice_level >= parsed.spiceMin) score += 8;
+  if (parsed.spiceMax != null && candidate.spice_level <= parsed.spiceMax) score += 8;
+  score -= candidate.price / 100;
+  if (candidate.eta_minutes != null) score -= candidate.eta_minutes / 20;
+  return score;
+}
+
+function dishEta(restaurantEta: number | null | undefined, prep: number): number | null {
+  if (restaurantEta == null) return prep + 8;
+  const travel = Math.max(8, restaurantEta - 15);
+  return prep + travel;
+}
+
+export async function collectCandidates(
+  mcp: GenieMcpSession,
+  emit: PlannerEmit,
+  user: UserProfile,
+  parsed: ParsedRequest,
+  options: { relaxDish?: boolean; relaxCuisine?: boolean } = {},
+): Promise<{ candidates: CandidateDish[]; restaurantMiss: boolean; searchedName: string | null }> {
+  const searchArgs: Record<string, unknown> = {
+    city: user.city ?? undefined,
+    orderable: true,
+    veg: user.diet === "veg" || user.diet === "jain" ? true : undefined,
+  };
+  if (!options.relaxCuisine && parsed.cuisine) searchArgs.cuisine = parsed.cuisine;
+  if (parsed.restaurantQuery) searchArgs.query = parsed.restaurantQuery;
+
+  const search = await emitTool(mcp, emit, "search_restaurants", searchArgs);
+  let restaurants = asRestaurants(search.data).filter((row) => row.is_open !== false);
+
+  if (parsed.restaurantQuery) {
+    const needle = parsed.restaurantQuery.trim().toLowerCase();
+    restaurants = restaurants.filter((row) => row.name.trim().toLowerCase().includes(needle));
+    if (restaurants.length === 0) {
+      return { candidates: [], restaurantMiss: true, searchedName: parsed.restaurantQuery };
+    }
+  }
+
+  const candidates: CandidateDish[] = [];
+  const limit = Math.min(restaurants.length, 20);
+  for (const restaurant of restaurants.slice(0, limit)) {
+    const menu = await emitTool(mcp, emit, "get_menu", { restaurant_id: restaurant.id });
+    if (menu.isError) continue;
+    for (const dish of asDishes(menu.data)) {
+      const dishId = String(dish.dish_id ?? dish.id ?? "");
+      const name = String(dish.name ?? "");
+      const allergens = Array.isArray(dish.allergens) ? dish.allergens.map(String) : [];
+      const veg_type = String(dish.veg_type ?? "");
+      const jain_friendly = dish.jain_friendly === true;
+      const price = Number(dish.price ?? 0);
+      const spice_level = Number(dish.spice_level ?? 0);
+      const prep_minutes = Number(dish.prep_minutes ?? 15);
+      const rating = Number(dish.rating ?? 0);
+      const allowed = dishAllowed(user, {
+        id: dishId,
+        name,
+        veg_type: veg_type as "veg" | "egg" | "nonveg",
+        jain_friendly,
+        allergens,
+      });
+      if (!allowed.ok) continue;
+      if (!options.relaxDish && parsed.dish && !dishNameMatches(name, parsed.dish)) continue;
+      if (parsed.spiceMin != null && spice_level < parsed.spiceMin) continue;
+      if (parsed.spiceMax != null && spice_level > parsed.spiceMax) continue;
+      const quantity = parsed.quantity ?? 1;
+      if (parsed.maxPrice != null && price * quantity > parsed.maxPrice) continue;
+      const eta = dishEta(restaurant.eta_minutes ?? null, prep_minutes);
+      if (parsed.maxEta != null && eta != null && eta > parsed.maxEta) continue;
+      candidates.push({
+        dish_id: dishId,
+        name,
+        restaurant_id: restaurant.id,
+        restaurant_name: restaurant.name,
+        price,
+        spice_level,
+        veg_type,
+        jain_friendly,
+        allergens,
+        prep_minutes,
+        rating,
+        eta_minutes: eta,
+      });
+    }
+  }
+
+  candidates.sort((a, b) => scoreCandidate(b, parsed) - scoreCandidate(a, parsed));
+  return { candidates, restaurantMiss: false, searchedName: parsed.restaurantQuery };
+}
+
+async function previewAndWait(
+  mcp: GenieMcpSession,
+  emit: PlannerEmit,
+  highValueConfirmed: boolean,
+): Promise<{ text: string; preview: Record<string, unknown>; awaiting: "yes" | "high_value" }> {
+  const preview = await emitTool(mcp, emit, "preview_order", {
+    high_value_confirmed: highValueConfirmed,
+  });
+  const payload = preview.data;
+  emit({
+    type: "preview",
+    preview: payload,
+    confirmation_id: payload.confirmation_id ?? null,
+  });
+  const total = Number(payload.total ?? 0);
+  if (total > HIGH_VALUE_LIMIT && !payload.confirmation_id) {
+    return {
+      preview: payload,
+      awaiting: "high_value",
+      text: `The cart total is ₹${total}, which is above ₹2000. Reply yes if you want me to keep this total, or tell me what to change.`,
+    };
+  }
+  const items = Array.isArray(payload.items)
+    ? (payload.items as Array<{ name?: string; quantity?: number }>)
+        .map((item) => `${item.quantity ?? 1}× ${item.name}`)
+        .join(", ")
+    : "your cart";
+  return {
+    preview: payload,
+    awaiting: "yes",
+    text: `Preview ready for ${items} from ${payload.restaurant_name ?? "the restaurant"}. Total ₹${total}, ETA ${payload.eta_minutes ?? "?"} minutes. Reply yes to place the order.`,
+  };
+}
+
+export async function runDeterministicPlanner(input: {
+  user: UserProfile;
+  message: string;
+  mcp: GenieMcpSession;
+  emit: PlannerEmit;
+  cart: CartView;
+}): Promise<{
+  text: string;
+  preview: Record<string, unknown> | null;
+  confirmation_id: string | null;
+  awaiting: "yes" | "high_value" | null;
+}> {
+  const { user, message, mcp, emit, cart } = input;
+  const parsed = parseRequest(message, user);
+
+  if (parsed.makeItTwo && cart.items.length > 0) {
+    const item = cart.items[0];
+    if (item.quantity !== 2) {
+      await emitTool(mcp, emit, "update_cart", { dish_id: item.dish_id, quantity: 2 });
+    }
+    const previewed = await previewAndWait(mcp, emit, false);
+    return {
+      text: `Updated ${item.name} to quantity 2. ${previewed.text}`,
+      preview: previewed.preview,
+      confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
+      awaiting: previewed.awaiting,
+    };
+  }
+
+  if (parsed.swapPaneer && cart.items.length > 0) {
+    const paneer = cart.items.find((item) => /paneer/i.test(item.name));
+    if (!paneer) {
+      return {
+        text: "There is no paneer dish in the cart to swap. Which item should I change?",
+        preview: null,
+        confirmation_id: null,
+        awaiting: null,
+      };
+    }
+    await emitTool(mcp, emit, "remove_from_cart", { dish_id: paneer.dish_id });
+    const swapParsed = { ...parsed, dish: null, spiceMax: 2, wantsLessSpicy: true };
+    const found = await collectCandidates(mcp, emit, user, swapParsed, { relaxDish: true });
+    const replacement = found.candidates.find((dish) => dish.restaurant_id === cart.restaurant_id) ?? found.candidates[0];
+    if (!replacement) {
+      return {
+        text: "I could not find a safer, less spicy replacement. The paneer dish was removed. What should I add instead?",
+        preview: null,
+        confirmation_id: null,
+        awaiting: null,
+      };
+    }
+    await emitTool(mcp, emit, "add_to_cart", { dish_id: replacement.dish_id, quantity: paneer.quantity });
+    const previewed = await previewAndWait(mcp, emit, false);
+    return {
+      text: `Swapped ${paneer.name} for ${replacement.name} (spice ${replacement.spice_level}, ₹${replacement.price}). ${previewed.text}`,
+      preview: previewed.preview,
+      confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
+      awaiting: previewed.awaiting,
+    };
+  }
+
+  const ask = shouldAskClarifyingQuestion(parsed, user, cart.item_count);
+  if (ask.ask) {
+    return { text: ask.question, preview: null, confirmation_id: null, awaiting: null };
+  }
+
+  if (parsed.restaurantQuery) {
+    const exact = await emitTool(mcp, emit, "search_restaurants", {
+      query: parsed.restaurantQuery,
+      city: user.city ?? undefined,
+      orderable: true,
+    });
+    const hits = asRestaurants(exact.data);
+    if (hits.length === 0) {
+      const nearby = await emitTool(mcp, emit, "search_restaurants", {
+        query: "Spice House",
+        orderable: true,
+      });
+      const names = asRestaurants(nearby.data)
+        .map((row) => `${row.name} (${row.city})`)
+        .slice(0, 4);
+      const hint = names.length ? ` Nearby names: ${names.join(", ")}.` : "";
+      return {
+        text: `I could not find a restaurant named "${parsed.restaurantQuery}". I will not substitute a different id.${hint} Which restaurant or dish should I use?`,
+        preview: null,
+        confirmation_id: null,
+        awaiting: null,
+      };
+    }
+  }
+
+  let found = await collectCandidates(mcp, emit, user, parsed);
+  let usedAlternative = false;
+  if (found.candidates.length === 0) {
+    found = await collectCandidates(mcp, emit, user, parsed, { relaxDish: true, relaxCuisine: true });
+    usedAlternative = true;
+  }
+
+  if (found.candidates.length === 0) {
+    return {
+      text: "I could not find a safe dish that matches your diet, allergens, and city. Try another dish or a higher budget?",
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+
+  const choice = found.candidates[0];
+  const quantity = parsed.quantity ?? 1;
+  const projected = choice.price * quantity;
+
+  if (usedAlternative || (parsed.dish && !dishNameMatches(choice.name, parsed.dish))) {
+    const extra =
+      projected > HIGH_VALUE_LIMIT
+        ? ` ${quantity} of those would total ₹${projected}, which is above ₹2000.`
+        : "";
+    return {
+      text: `Nothing safe matched that request exactly. Closest safe alternative: ${choice.name} at ${choice.restaurant_name}, ₹${choice.price}, ETA ${choice.eta_minutes ?? "?"} minutes.${extra} Should I add ${quantity > 1 ? `${quantity} of ` : ""}${choice.name}?`,
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+
+  const added = await emitTool(mcp, emit, "add_to_cart", {
+    dish_id: choice.dish_id,
+    quantity,
+  });
+  if (added.isError) {
+    const fallback = found.candidates[1];
+    if (!fallback) {
+      return {
+        text: `I could not add ${choice.name}: ${added.text}`,
+        preview: null,
+        confirmation_id: null,
+        awaiting: null,
+      };
+    }
+    const retry = await emitTool(mcp, emit, "add_to_cart", {
+      dish_id: fallback.dish_id,
+      quantity,
+    });
+    if (retry.isError) {
+      return {
+        text: `I could not add a safe dish: ${retry.text}`,
+        preview: null,
+        confirmation_id: null,
+        awaiting: null,
+      };
+    }
+  }
+
+  const live = cartFrom(added) ?? (await emitTool(mcp, emit, "view_cart", {})).cart;
+  if (live && parsed.maxPrice != null && live.total > parsed.maxPrice) {
+    return {
+      text: `The cart total ₹${live.total} is over your ₹${parsed.maxPrice} budget. Should I pick a cheaper dish?`,
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+
+  const previewed = await previewAndWait(mcp, emit, false);
+  return {
+    text: `Added ${quantity}× ${choice.name} from ${choice.restaurant_name} (₹${choice.price} each, ETA ${choice.eta_minutes ?? "?"} min). ${previewed.text}`,
+    preview: previewed.preview,
+    confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
+    awaiting: previewed.awaiting,
+  };
+}
+
+export { previewAndWait, emitTool };

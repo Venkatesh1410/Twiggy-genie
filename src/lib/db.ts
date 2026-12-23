@@ -84,9 +84,18 @@ async function openHandle(): Promise<DbHandle> {
     };
   }
 
+  const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
+  const building =
+    process.env.npm_lifecycle_event === "build" || process.env.NEXT_PHASE === "phase-production-build";
+  if (published && !building) {
+    throw new Error("DATABASE_URL is not set: declare the database in cursor-app.json and publish again");
+  }
+
+  // Production builds and servers must not share a PGlite folder with another process.
+  const useMemory = process.env.NODE_ENV === "production";
   const dir = dataDir();
-  mkdirSync(dir, { recursive: true });
-  const pglite = new PGlite(dir);
+  if (!useMemory) mkdirSync(dir, { recursive: true });
+  const pglite = new PGlite(useMemory ? undefined : dir);
   await pglite.waitReady;
   const sql = wrapPglite(pglite);
   return {
@@ -121,12 +130,15 @@ async function getHandle(): Promise<DbHandle> {
 }
 
 async function migrate(handle: DbHandle): Promise<void> {
-  const sql = readFileSync(path.join(process.cwd(), "migrations", "001_init.sql"), "utf8");
-  await handle.exec(sql);
-  await handle.query(
-    `INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,
-    ["001_init"],
-  );
+  const files = ["001_init.sql", "002_genie.sql"];
+  for (const file of files) {
+    const sql = readFileSync(path.join(process.cwd(), "migrations", file), "utf8");
+    await handle.exec(sql);
+    await handle.query(
+      `INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,
+      [file.replace(/\.sql$/, "")],
+    );
+  }
 }
 
 export async function ensureReady(): Promise<void> {

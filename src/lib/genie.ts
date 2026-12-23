@@ -1,0 +1,260 @@
+import { getCart } from "./commerce";
+import { HIGH_VALUE_LIMIT, isPlainYes, isYesBut, parseRequest, shouldAskClarifyingQuestion } from "./genie-policy";
+import { estimateGroqCostUsd, llmEnabled, runLlmTurn, type LlmUsage } from "./genie-llm";
+import { emitTool, previewAndWait, runDeterministicPlanner } from "./genie-planner";
+import { loadGenieSession, saveGenieSession, type GenieSession } from "./genie-session";
+import { GenieMcpSession } from "./genie-tools";
+import type { UserProfile } from "./types";
+
+export type GenieEvent = Record<string, unknown>;
+
+export type GenieTurnResult = {
+  text: string;
+  events: GenieEvent[];
+  toolCalls: number;
+  confirmation_id: string | null;
+  placed: boolean;
+  model: string;
+  usage: LlmUsage;
+  cost_usd: number;
+  fallback: boolean;
+};
+
+function emptyUsage(): LlmUsage {
+  return { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+}
+
+async function placeStoredOrder(
+  mcp: GenieMcpSession,
+  emit: (event: GenieEvent) => void,
+  confirmationId: string,
+): Promise<string> {
+  const placed = await emitTool(mcp, emit, "place_order", { confirmation_id: confirmationId }, { allowPlaceOrder: true });
+  if (placed.isError) {
+    return `I could not place the order: ${placed.text}`;
+  }
+  const order = placed.data.order as { id?: string; total?: number; eta_minutes?: number } | undefined;
+  return `Order ${order?.id ?? ""} is placed. Total ₹${order?.total ?? "?"}, ETA ${order?.eta_minutes ?? "?"} minutes.`;
+}
+
+export async function runGenieTurn(input: {
+  user: UserProfile;
+  message: string;
+  emit?: (event: GenieEvent) => void;
+}): Promise<GenieTurnResult> {
+  const events: GenieEvent[] = [];
+  const emit = (event: GenieEvent) => {
+    events.push(event);
+    input.emit?.(event);
+  };
+
+  const session = await loadGenieSession(input.user.id);
+  const mcp = new GenieMcpSession(input.user);
+  let toolCalls = 0;
+  const countingEmit = (event: GenieEvent) => {
+    if (event.type === "tool_call") toolCalls += 1;
+    emit(event);
+  };
+
+  let text = "";
+  let model = llmEnabled() ? "groq" : "deterministic-planner";
+  let usage = emptyUsage();
+  let fallback = !llmEnabled();
+  let placed = false;
+
+  try {
+    await mcp.open();
+    const cartResult = await mcp.call("view_cart", {});
+    const cart = cartResult.cart ?? (await getCart(input.user));
+
+    if (session.awaiting === "yes" && isPlainYes(input.message) && session.confirmation_id) {
+      text = await placeStoredOrder(mcp, countingEmit, session.confirmation_id);
+      placed = /is placed/.test(text);
+      session.confirmation_id = null;
+      session.preview = null;
+      session.awaiting = null;
+      session.high_value_asked = false;
+    } else if (session.awaiting === "high_value" && isPlainYes(input.message)) {
+      const previewed = await previewAndWait(mcp, countingEmit, true);
+      text = previewed.text;
+      session.preview = previewed.preview;
+      session.confirmation_id = (previewed.preview.confirmation_id as string | null) ?? null;
+      session.awaiting = previewed.awaiting;
+      session.high_value_asked = true;
+    } else if (isYesBut(input.message) || (session.awaiting && !isPlainYes(input.message))) {
+      const parsed = parseRequest(input.message, input.user);
+      if (parsed.makeItTwo || /\btwo\b/i.test(input.message)) {
+        const planned = await runDeterministicPlanner({
+          user: input.user,
+          message: "make it two",
+          mcp,
+          emit: countingEmit,
+          cart,
+        });
+        text = planned.text;
+        session.preview = planned.preview;
+        session.confirmation_id = planned.confirmation_id;
+        session.awaiting = planned.awaiting;
+      } else if (llmEnabled()) {
+        const llm = await runSafeLlm(input.user, session, input.message, mcp, countingEmit, true);
+        text = llm.text;
+        model = llm.model;
+        usage = llm.usage;
+        fallback = llm.fallback;
+        await syncPreviewFromTools(input.user, mcp, session, countingEmit);
+      } else {
+        const planned = await runDeterministicPlanner({
+          user: input.user,
+          message: input.message,
+          mcp,
+          emit: countingEmit,
+          cart,
+        });
+        text = planned.text;
+        session.preview = planned.preview;
+        session.confirmation_id = planned.confirmation_id;
+        session.awaiting = planned.awaiting;
+      }
+    } else {
+      const parsed = parseRequest(input.message, input.user);
+      const ask = shouldAskClarifyingQuestion(parsed, input.user, cart.item_count);
+      if (ask.ask) {
+        text = ask.question;
+        session.awaiting = null;
+        session.confirmation_id = null;
+        session.preview = null;
+      } else if (llmEnabled()) {
+        const llm = await runSafeLlm(input.user, session, input.message, mcp, countingEmit, true);
+        text = llm.text;
+        model = llm.model;
+        usage = llm.usage;
+        fallback = llm.fallback;
+        const liveCart = await getCart(input.user);
+        if (liveCart.items.length > 0) {
+          await syncPreviewFromTools(input.user, mcp, session, countingEmit);
+          if (session.preview && Number(session.preview.total ?? 0) > HIGH_VALUE_LIMIT && !session.confirmation_id) {
+            session.awaiting = "high_value";
+            if (!text.includes(String(session.preview.total))) {
+              text = `${text} The cart total is ₹${session.preview.total}, which is above ₹2000. Reply yes if you want me to keep this total.`;
+            }
+          } else if (session.confirmation_id) {
+            session.awaiting = "yes";
+            if (!/\byes\b/i.test(text)) {
+              text = `${text} Reply yes to place the order.`;
+            }
+          }
+        }
+      } else {
+        const planned = await runDeterministicPlanner({
+          user: input.user,
+          message: input.message,
+          mcp,
+          emit: countingEmit,
+          cart,
+        });
+        text = planned.text;
+        session.preview = planned.preview;
+        session.confirmation_id = planned.confirmation_id;
+        session.awaiting = planned.awaiting;
+        if (planned.awaiting === "high_value") session.high_value_asked = true;
+      }
+    }
+
+    session.messages.push({ role: "user", content: input.message });
+    session.messages.push({ role: "assistant", content: text });
+    session.last_question = text.includes("?") ? text : session.last_question;
+    await saveGenieSession(session);
+
+    for (const chunk of chunkText(text)) {
+      emit({ type: "text", text: chunk });
+    }
+    emit({
+      type: "done",
+      text,
+      confirmation_id: session.confirmation_id,
+      awaiting: session.awaiting,
+    });
+
+    return {
+      text,
+      events,
+      toolCalls,
+      confirmation_id: session.confirmation_id,
+      placed,
+      model,
+      usage,
+      cost_usd: usage.total_tokens ? estimateGroqCostUsd(usage, model) : 0,
+      fallback,
+    };
+  } finally {
+    await mcp.close();
+  }
+}
+
+async function runSafeLlm(
+  user: UserProfile,
+  session: GenieSession,
+  message: string,
+  mcp: GenieMcpSession,
+  emit: (event: GenieEvent) => void,
+  allowCartTools: boolean,
+): Promise<{ text: string; model: string; usage: LlmUsage; fallback: boolean }> {
+  try {
+    const llm = await runLlmTurn({
+      user,
+      history: session.messages,
+      message,
+      mcp,
+      emit,
+      allowCartTools,
+    });
+    return { text: llm.text, model: llm.model, usage: llm.usage, fallback: false };
+  } catch {
+    const cart = await getCart(user);
+    const planned = await runDeterministicPlanner({
+      user,
+      message,
+      mcp,
+      emit,
+      cart,
+    });
+    session.preview = planned.preview;
+    session.confirmation_id = planned.confirmation_id;
+    session.awaiting = planned.awaiting;
+    return {
+      text: planned.text,
+      model: "deterministic-planner",
+      usage: emptyUsage(),
+      fallback: true,
+    };
+  }
+}
+
+async function syncPreviewFromTools(
+  user: UserProfile,
+  mcp: GenieMcpSession,
+  session: GenieSession,
+  emit: (event: GenieEvent) => void,
+): Promise<void> {
+  const cart = await getCart(user);
+  if (!cart.items.length) {
+    session.preview = null;
+    session.confirmation_id = null;
+    session.awaiting = null;
+    return;
+  }
+  const previewed = await previewAndWait(mcp, emit, false);
+  session.preview = previewed.preview;
+  session.confirmation_id = (previewed.preview.confirmation_id as string | null) ?? null;
+  session.awaiting = previewed.awaiting;
+}
+
+function chunkText(text: string): string[] {
+  if (!text) return [];
+  const parts: string[] = [];
+  const size = 48;
+  for (let i = 0; i < text.length; i += size) {
+    parts.push(text.slice(i, i + size));
+  }
+  return parts;
+}
