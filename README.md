@@ -58,7 +58,7 @@ Genie does not call the public URL. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Eval results
 
 Date: 2026-12-23  
-Commit at run time: `67668b3` plus the Genie working tree  
+Commit at run time: `c0fcc75`  
 Model: `deterministic-planner`
 
 | Metric | Value |
@@ -66,7 +66,7 @@ Model: `deterministic-planner`
 | Task success | 45/45 = 1.00 |
 | Constraint violations | 0 |
 | Average tool calls | 17 |
-| Average latency | 113.0 ms |
+| Average latency | 161.7 ms |
 | Cost | $0 |
 
 The judge reads `GET /api/cart` and `GET /api/orders`. Groq numbers were not measured because `GROQ_API_KEY` was unset on the build machine. Full notes: [docs/EVAL.md](docs/EVAL.md).

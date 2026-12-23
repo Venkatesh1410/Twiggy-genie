@@ -1,7 +1,7 @@
 # Genie eval (M6)
 
 Date: 2026-12-23  
-Commit at run time: `67668b3` plus the Genie working tree  
+Commit at run time: `c0fcc75`  
 Model: `deterministic-planner`  
 LLM evals: not run. `GROQ_API_KEY` was unset in this environment, so Genie used the deterministic planner. That planner still calls the same in-process MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`) and follows the ask-versus-act policy. Cost is therefore `$0`. If a Groq key is bound later, Genie uses tool calling with `openai/gpt-oss-120b`, then `llama-3.3-70b-versatile`.
 
@@ -27,10 +27,10 @@ Raw output: `docs/eval-results.json`
 | Task success | 45/45 = 1.00 |
 | Constraint violations | 0 |
 | Average tool calls | 17 |
-| Average latency | 113.0 ms |
+| Average latency | 161.7 ms |
 | Total cost | $0 (planner fallback) |
 
-These numbers are from the re-run on 2026-12-23 after the Jain judge started checking `jain_friendly` on stored cart items. They are planner numbers, not Groq numbers. The earlier recorded average latency was 329.7 ms on a colder process; this re-run measured 113.0 ms.
+These numbers are from the re-run on 2026-12-23 at commit `c0fcc75`. They are planner numbers, not Groq numbers. An earlier re-run on a warmer process measured 113.0 ms; this run measured 161.7 ms.
 
 ## One real failure and the fix
 
