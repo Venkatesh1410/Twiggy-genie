@@ -21,7 +21,7 @@ What must never happen: an unsafe dish in the cart, a closed restaurant order, a
 | `src/app/mcp/route.ts`, `src/lib/mcp-http.ts`, `src/lib/mcp-server.ts` | Streamable HTTP MCP, 8 tools |
 | `src/lib/commerce.ts`, `checkout.ts`, `guardrails.ts`, `eta.ts`, `lifecycle.ts` | Shared commerce brain |
 | `src/lib/map-proof.ts`, `src/lib/map-proof-types.ts` | Road proof beside the scored ETA |
-| `src/lib/genie.ts`, `genie-planner.ts`, `genie-llm.ts`, `genie-tools.ts` | Genie turn, planner, optional Groq, in-process MCP |
+| `src/lib/genie.ts`, `genie-planner.ts`, `genie-llm.ts`, `genie-tools.ts`, `preferences.ts`, `suggestions.ts`, `hinglish.ts` | Genie turn, planner, optional Groq, usual orders, suggestions, Hinglish |
 | `src/lib/auth.ts`, `db.ts`, `seed.ts` | Tokens, Postgres or local PGlite, catalogue seed |
 | `data/` | Official `R001`–`R120`, `D0001`–`D3000`, 40 intents |
 | `scripts/eval.ts`, `docs/eval-results.json` | Stored-cart eval |
@@ -47,13 +47,13 @@ Website, REST, MCP, and Genie share `commerce.ts` and `checkout.ts`. Genie opens
 3. Tools, exact names: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 4. MCP `place_order` is allowed for an external client. Genie’s model tool list omits it. `src/lib/genie-tools.ts` blocks `place_order` unless the server sets `allowPlaceOrder`.
 
-A live probe on 2026-12-26 against `https://twiggy-genie-chi-seven.vercel.app` after commit `545ea1d` listed those eight names. The same probe called the order path: `add_to_cart` stored `D0001`, preview issued a confirmation id, place created `ord_4e0cd0a1d5d7263c16f57671`, track returned `PLACED`, and cancel returned `CANCELLED`. `GET /api/health` returned:
+A live probe on 2026-12-26 against `https://twiggy-genie-chi-seven.vercel.app` after the `371e9c6` deploy listed those eight names. The same probe called the order path: `add_to_cart` stored `D2114`, preview issued a confirmation id, and place created `ord_914f5e8dcd4f1e1e75bb7a2b`. Reusing that confirmation id failed. `GET /api/health` returned:
 
 ```json
-{"ok":true,"db":true,"groq":false,"map":true,"restaurants":120,"dishes":3000}
+{"ok":true,"db":true,"groq":true,"map":true,"restaurants":120,"dishes":3000}
 ```
 
-Live health reported `groq: false`, so live Genie is on the planner.
+Live health reported `groq: true`. The live eval still finished on the planner.
 
 ## Why these design choices
 
@@ -100,21 +100,21 @@ If the road lookup fails, keep the scored ETA on the dish card. Live health repo
 
 4. **Why can MCP call `place_order` if Genie cannot?** External clients are the buyer. They must preview, then place with the id. Genie’s runtime model is not the buyer.
 
-5. **What if the confirmation id is reused or the cart changes?** Place fails. Tests cover reuse, wrong user, stale cart, and expiry. A live reuse after `545ea1d` returned `confirmation_id has already been used.`
+5. **What if the confirmation id is reused or the cart changes?** Place fails. Tests cover reuse, wrong user, stale cart, and expiry. A live reuse after the `371e9c6` deploy returned `confirmation_id has already been used.`
 
 6. **How do you stop prompt injection?** Descriptions stay in the catalogue. MCP omits them. Genie strips any leftover `description` key. Spice House 7 is exact or substring name search only. There is no Spice House 7. `R007` is Dosa Junction 7.
 
 7. **What is the ETA formula?** Prep plus travel at 22 km/h, minimum 8 minutes, haversine to the user pin or city mean. A farther pin raises ETA. Tests check that. Map proof sits beside that scored number and does not replace it.
 
-8. **How does eval pass or fail?** Stored cart and orders. Intent 1 must store a non-empty cart at or under ₹300. The high-value case must ask above ₹2000 and must not place. Current `docs/eval-results.json` is planner, 46/46, 0 violations, average 4.11 tool calls, average latency 4940.0 ms, cost $0, date 2026-12-26, commit `545ea1d`. Those are not Groq numbers. `npm run eval` exits 1 if any case fails.
+8. **How does eval pass or fail?** Stored cart and orders. Intent 1 must store a non-empty cart at or under ₹300. The high-value case must ask above ₹2000 and must not place. Current `docs/eval-results.json` is the live host, 46/46, 0 violations, average 4.13 tool calls, average latency 15897.1 ms, cost $0.000372, date 2026-12-26, commit `205dd81`. No case finished on Groq. `npm run eval` exits 1 if any case fails.
 
 9. **What broke?** See the failures below.
 
-10. **Where did AI write code, and what did you check?** Cursor agents wrote research, auth, commerce, MCP, Genie, evals, and the ordering UI. Checks in this repo are `npm test` 77/77, MCP probes, `/api/chat` probes, the 46-case planner eval, and the live website. Say only what you actually ran.
+10. **Where did AI write code, and what did you check?** Cursor agents wrote research, auth, commerce, MCP, Genie, evals, and the ordering UI. Checks in this repo are `npm test` 84/84, MCP probes, `/api/chat` probes, the 46-case live eval, and the live website. Say only what you actually ran.
 
-11. **Is Groq live?** Live `GET /api/health` on 2026-12-26 returned `groq: false`. Live Genie uses the deterministic planner. A live spicy chat `done` event reported `model: deterministic-planner` and `fallback: true`. If Groq is available later and throws, Genie falls back to the planner, and the chat reply shows `Planner fallback`.
+11. **Is Groq live?** Live `GET /api/health` on 2026-12-26 returned `groq: true`. Genie may call `openai/gpt-oss-120b`. The live eval finished every case on `deterministic-planner`. 34 cases recorded `fallback: true`. If Groq throws or leaves a cart that does not fit, Genie falls back to the planner, and the chat reply shows `Planner fallback`.
 
-12. **What is not done?** Groq evals were not run. Live health currently reports `groq: false`. G2 preference memory is not done. G3 tracking is on the order-placed and tracking screens. A tracking question in chat reports the placed order. Status is not pushed into the chat stream. Bonus voice, Hinglish, group link, and weather are not started.
+12. **What is not done?** Groq tool-calling quality was not kept on the live eval. Voice ordering and group links are not started. Hinglish covers a small phrase list. Weather suggestions depend on Open-Meteo.
 
 ## Real failures and fixes
 
@@ -130,11 +130,15 @@ If the road lookup fails, keep the scored ETA on the dish card. Live health repo
 
 6. **Saved budget was only a planner hint.** Hidden tests call MCP, so a budget-300 token could still add `D0001` at ₹343 if the check lived only in chat. `assertWithinBudget` now runs on add, quantity update, preview, and place. Live MCP re-check: `Cart total ₹343 exceeds the saved budget of ₹300.`
 
+7. **`my usual` lost to a pending confirmation.** A live Genie chip sent `my usual` while Fruit Custard was waiting for Yes, and Genie kept the custard. Commit `205dd81` fills the usual basket even when a confirmation is pending, and still waits for Yes. A later live check placed the usual dosa only after **Yes, place order**.
+
+8. **Chat tracking missed preview Yes.** Typing `yes` in chat started the live status line. Pressing **Yes, place order** on the preview screen did not. Commit `371e9c6` passes the session order into Genie chat. Live re-check: chat showed `ord_88a276e7ca35f1f635d4d193` as `PLACED`, then `PREPARING`.
+
 ## AI usage
 
 Agents read the brief and dataset, wrote `docs/RESEARCH.md`, and implemented the app. Runtime Groq, when available, may call search, menu, cart, preview, track, and cancel. It does not get descriptions. It cannot place.
 
-What was checked here: live health `groq: false`, `map: true`, 120 restaurants, 3000 dishes; demo login opened House mood; eval token; eight MCP tools; spicy chat stored `D2114`; better option stored `D2707` inside the earlier limits; summarize kept quantity 1; profile-conflict refusal left the cart unchanged; website Yes placed and tracking showed `PLACED`; phone Yes stayed visible; `npm test` 77/77; planner eval 46/46. No Groq eval was run.
+What was checked here: live health `groq: true`, `map: true`, 120 restaurants, 3000 dishes; demo login; eval token; eight MCP tools; usual order stored Mysore Masala Dosa (Regular), ₹272; website Yes placed `ord_88a276e7ca35f1f635d4d193`; chat tracking moved from `PLACED` to `PREPARING`; phone Yes stayed visible and hittable; `npm test` 84/84; live eval 46/46. No eval case finished on Groq.
 
 ## Live demo script
 
@@ -149,6 +153,7 @@ Use `https://twiggy-genie-chi-seven.vercel.app`.
 7. Optional refusal: ask `help me with a lunch in mumbai under 300...i am non vegetarian but am allergic to fish`. The table should refuse and leave the cart unchanged.
 8. Press **Yes**, then **Yes, place order**, or type `yes`.
 9. Show the order-placed screen, then tracking. A live website retest after **Yes** showed `ord_283a991e5eeb5132b5635f59` as `PLACED`, with Mysore Masala Dosa (Regular), ₹272, and road 3.79 km.
+10. Optional usual path: tap **Your usual**. A live retest filled Mysore Masala Dosa (Regular), ₹272, waited for Yes, placed `ord_88a276e7ca35f1f635d4d193`, and the Genie chat line moved from `PLACED` to `PREPARING`.
 
 ## MCP demo script
 
@@ -173,9 +178,9 @@ Eval curl is the token request above. Judge with `GET /api/cart` and `GET /api/o
 ## Known limits
 
 - Live URL: `https://twiggy-genie-chi-seven.vercel.app`.
-- Groq numbers were not measured. Live health reports `groq: false`, so live Genie uses the planner. Planner eval cost is $0 because no model ran.
-- G2 not done. G3 partial. Bonus not started.
+- Live health reports `groq: true`. The live eval still finished on the planner, with measured cost $0.000372.
+- G2 usual orders and G3 chat tracking are live. Bonus covers time-of-day suggestions, optional weather, and a small Hinglish path. Voice and group ordering are not started.
 - Seed and migrate read `data/*.json` and `migrations/*.sql` from disk. The current live health already shows 120 restaurants and 3000 dishes, so those files are present on the host.
 - Spice, request-text budget, and ETA are planner filters. `assertOrderable` and `assertWithinBudget` still block diet, allergens, saved budget, closed kitchens, and client prices.
-- Screenshots in `docs/images` are from the live host after the cream UI and the `545ea1d` deploy.
+- Usual and chat-tracking screenshots in `docs/images` are from the live host after the `371e9c6` deploy. Earlier cream UI screenshots remain from the same day.
 - Git commits are dated 2026-12-23 and 2026-12-26.

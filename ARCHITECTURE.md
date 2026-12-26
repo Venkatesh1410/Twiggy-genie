@@ -88,18 +88,26 @@ An earlier 3D dining-room canvas remains in `src/components/restaurant/canvas.ts
 
 `GET /api/orders` returns the signed-in user's orders, newest first, with items and map proof. The list loads items, prep minutes, and restaurants in batches, then resolves road proof with the shared route cache. Status questions in Genie read only the latest order.
 
+## Preference memory, chat tracking, and suggestions
+
+`my usual` reads past non-cancelled orders. A usual basket is one that was ordered at least twice. Before Genie fills it, code rechecks that the restaurant is open, the dishes are still on the menu, diet and allergens still allow them, and the current prices still fit the saved budget. The fill previews and waits for Yes. It does not place.
+
+After Yes, Genie chat shows the new order id and status. The page listens to `GET /api/orders/[id]/events` and also polls the order every 3 seconds.
+
+`I'm hungry` and the suggestion chips offer time-of-day dishes from the IST hour. Weather comes from Open-Meteo when that lookup succeeds. A few Hinglish phrases are expanded before the planner runs.
+
 ## Trade-offs
 
 - One app keeps REST, MCP, and Genie on one rule set. The cost is a larger Next.js server.
 - Stateless MCP means every call re-auths. Carts and confirmation ids survive a host restart because they live in the database.
-- The deterministic planner makes evals repeatable without a model key. It is not a measure of Groq tool-calling quality.
+- The deterministic planner keeps the live eval passing when Groq falls back. Those scores are not a measure of Groq tool-calling quality.
 - Average tool calls are high because the planner opens several menus while ranking dishes.
 - Descriptions stay in the catalogue for fidelity and are withheld from the model.
 - Saved budget is enforced in code. A request-text budget remains a planner check.
 
 ## Eval and one failure
 
-The recorded run in `docs/eval-results.json` is 46/46 with 0 constraint violations, average 4.11 tool calls, average latency 4940.0 ms, and cost $0. Those figures are from 2026-12-26, commit `545ea1d`, model `deterministic-planner`. Groq numbers were not measured. Live health reports `groq: false`.
+The recorded run in `docs/eval-results.json` is 46/46 with 0 constraint violations, average 4.13 tool calls, average latency 15897.1 ms, and cost $0.000372. Those figures are from 2026-12-26 against the live host, commit `205dd81`. Live health reports `groq: true`. No eval case finished on Groq; 34 cases fell back to the planner. Details: [docs/EVAL.md](docs/EVAL.md).
 
 Before `fc24abf`, `better option` dropped the original spicy, budget, diet, allergen, and ETA limits. The fix saves those constraints and merges them on follow-up.
 
