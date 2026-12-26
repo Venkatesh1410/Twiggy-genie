@@ -116,6 +116,7 @@ function systemPrompt(user: UserProfile): string {
     "If nothing safe matches, refuse and offer the closest safe alternative with price and ETA. Do not add an unsafe dish.",
     "If the cart total is above 2000, say the exact total and ask once more.",
     "A plain yes is handled by the server, not by you.",
+    "If a confirmation is pending and the user says okay, ok, sure, or another ambiguous acknowledgement, do not search, add, remove, or preview a different dish. Restate the current cart and ask for yes. Only a plain yes places.",
     `User profile: diet=${user.diet}; allergens=${user.allergens.join(",") || "none"}; city=${user.city ?? "unknown"}; budget=${user.budget ?? "none"}.`,
   ].join(" ");
 }

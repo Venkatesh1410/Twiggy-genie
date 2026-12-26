@@ -8,7 +8,6 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   api,
   deleteCartItem,
@@ -25,6 +24,7 @@ import { AuthPanel } from "@/components/genie/auth-panel";
 import { CartPanel } from "@/components/genie/cart-panel";
 import { ChatPanel, isRefusalReply } from "@/components/genie/chat-panel";
 import { MenuBrowser } from "@/components/genie/menu-browser";
+import { OrderPlaced } from "@/components/genie/order-placed";
 import { PreviewCard } from "@/components/genie/preview-card";
 import { ProfilePanel } from "@/components/genie/profile-panel";
 import { TrackingPanel } from "@/components/genie/tracking-panel";
@@ -34,79 +34,24 @@ import type {
   Mood,
   OrderState,
   PreviewState,
-  SceneId,
   UserProfile,
 } from "@/components/genie/types";
+import { CUISINES } from "@/components/genie/types";
 import { RestaurantStage } from "@/components/restaurant/stage";
-import { TableFigure } from "@/components/restaurant/table-figure";
 import { moodFromProfile } from "@/components/restaurant/themes";
 
-type TableFigureState =
-  | "idle"
-  | "listening"
-  | "searching"
-  | "cooking"
-  | "plating"
-  | "waiting"
-  | "refused"
-  | "sending"
-  | "delivered";
-
-function tableCaption(state: TableFigureState) {
-  switch (state) {
-    case "listening":
-      return "Listening at the table";
-    case "searching":
-      return "Searching the kitchens";
-    case "cooking":
-      return "Kitchen is cooking";
-    case "plating":
-      return "Plating the dish";
-    case "waiting":
-      return "Waiting for your Yes";
-    case "refused":
-      return "Request refused";
-    case "sending":
-      return "Out for delivery";
-    case "delivered":
-      return "Delivered";
-    default:
-      return "Table is quiet";
-  }
-}
-
-function tableStateFromUi(input: {
-  signedIn: boolean;
-  sessionReady: boolean;
-  chatBusy: boolean;
-  chatPhase: "searching" | "cooking" | "plating" | null;
-  cartBusy: boolean;
-  cartCount: number;
-  previewOpen: boolean;
-  orderStatus?: string;
-  lastReply: string | null;
-}): TableFigureState {
-  if (input.lastReply && isRefusalReply(input.lastReply) && !input.chatBusy) return "refused";
-  if (input.chatBusy) return input.chatPhase ?? "searching";
-  if (input.lastReply && /\bis placed\b/i.test(input.lastReply)) {
-    const placedStatus = input.orderStatus?.toUpperCase();
-    if (placedStatus === "OUT_FOR_DELIVERY") return "sending";
-    if (placedStatus === "DELIVERED") return "delivered";
-    return "cooking";
-  }
-  if (input.previewOpen) return "waiting";
-  const status = input.orderStatus?.toUpperCase();
-  if (status === "OUT_FOR_DELIVERY") return "sending";
-  if (status === "PREPARING" || status === "PLACED" || status === "ACCEPTED") return "cooking";
-  if (status === "DELIVERED" && input.cartCount === 0) return "delivered";
-  if (input.cartBusy && input.cartCount > 0) return "plating";
-  if (input.cartCount > 0) return "plating";
-  if (input.signedIn && input.sessionReady) return "listening";
-  return "idle";
-}
+type AppScreen =
+  | "home"
+  | "categories"
+  | "menu"
+  | "chat"
+  | "cart"
+  | "preview"
+  | "placed"
+  | "tracking";
 
 export function TwiggyApp() {
-  const [scene, setScene] = useState<SceneId>("street");
+  const [screen, setScreen] = useState<AppScreen>("home");
   const [reducedMotion, setReducedMotion] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -121,13 +66,13 @@ export function TwiggyApp() {
   const [orderError, setOrderError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
-  const [chatPhase, setChatPhase] = useState<"searching" | "cooking" | "plating" | null>(null);
   const [lastGenieReply, setLastGenieReply] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [cartStale, setCartStale] = useState(false);
-  const touchStartY = useRef<number | null>(null);
+  const [homeCuisine, setHomeCuisine] = useState("");
+  const [introSkipped, setIntroSkipped] = useState(false);
   const moodTouched = useRef(false);
 
   const signedIn = Boolean(user);
@@ -234,13 +179,9 @@ export function TwiggyApp() {
     return () => window.clearInterval(timer);
   }, [order?.id]);
 
-  function enterRoom(skip: boolean) {
-    if (skip || reducedMotion) {
-      setScene("table");
-      return;
-    }
-    setScene("walking");
-    window.setTimeout(() => setScene("table"), 2200);
+  function skipIntro() {
+    setIntroSkipped(true);
+    setScreen(signedIn ? "menu" : "home");
   }
 
   async function handleAuthed(next: UserProfile) {
@@ -250,6 +191,7 @@ export function TwiggyApp() {
     await refreshMe();
     await refreshCart();
     await refreshLatestOrder();
+    setScreen("home");
   }
 
   function logout() {
@@ -261,6 +203,7 @@ export function TwiggyApp() {
     setOrder(null);
     setLastGenieReply(null);
     setChatBusy(false);
+    setScreen("home");
   }
 
   async function changeQuantity(item: CartItem, quantity: number) {
@@ -307,6 +250,7 @@ export function TwiggyApp() {
       setPreview(next);
       setHighValueConfirmed(confirmHigh);
       setCartOpen(false);
+      setScreen("preview");
     } catch (err) {
       setPreviewError(formatApiError(err, "POST /api/orders/preview"));
     } finally {
@@ -331,6 +275,7 @@ export function TwiggyApp() {
       setPreview(null);
       await refreshCart();
       await refreshLatestOrder();
+      setScreen("placed");
     } catch (err) {
       setPreviewError(formatApiError(err, "POST /api/orders"));
     } finally {
@@ -372,18 +317,6 @@ export function TwiggyApp() {
     [cart.items],
   );
 
-  const tableState = tableStateFromUi({
-    signedIn,
-    sessionReady,
-    chatBusy,
-    chatPhase,
-    cartBusy: busy,
-    cartCount,
-    previewOpen: Boolean(preview),
-    orderStatus: order?.status,
-    lastReply: lastGenieReply,
-  });
-
   const cartPanel = (
     <CartPanel
       cart={cart}
@@ -402,7 +335,7 @@ export function TwiggyApp() {
   const sessionBanner = sessionError ? (
     <div className="twiggy-alert grid gap-2 px-3 py-2 text-sm" role="alert">
       <p>
-        The table session could not be loaded. {sessionError} Retry, or log in again if this guest card expired.
+        The session could not be loaded. {sessionError} Retry, or log in again if this guest card expired.
       </p>
       <Button
         type="button"
@@ -423,276 +356,293 @@ export function TwiggyApp() {
     </div>
   ) : null;
 
+  const refused = Boolean(lastGenieReply && isRefusalReply(lastGenieReply) && !chatBusy);
+
   return (
     <div
       className="twiggy-shell relative min-h-dvh overflow-x-hidden"
       data-mood={mood}
-      data-scene={scene}
-      data-table-state={scene === "table" ? tableState : undefined}
-      onTouchStart={(event) => {
-        const target = event.target as HTMLElement | null;
-        if (target?.closest("form, [data-slot=card], input, textarea, select, button, a, [data-slot=sheet-content], [data-slot=dialog-content]")) {
-          touchStartY.current = null;
-          return;
-        }
-        touchStartY.current = event.changedTouches[0]?.clientY ?? null;
-      }}
-      onTouchEnd={(event) => {
-        if (scene !== "street" || touchStartY.current == null) return;
-        const endY = event.changedTouches[0]?.clientY ?? touchStartY.current;
-        if (touchStartY.current - endY > 56) enterRoom(false);
-        touchStartY.current = null;
-      }}
-      onWheel={(event) => {
-        if (scene !== "street" || event.deltaY <= 24) return;
-        const target = event.target as HTMLElement | null;
-        if (target?.closest("form, [data-slot=card], input, textarea, select")) return;
-        enterRoom(false);
-      }}
+      data-screen={screen}
     >
-      <RestaurantStage scene={scene} mood={mood} reducedMotion={reducedMotion} />
+      <RestaurantStage scene="table" mood={mood} reducedMotion={reducedMotion} />
 
-      <header
-        className={`twiggy-header ${
-          scene === "street" ? "text-[#F7F3EA]" : "text-foreground"
-        }`}
-      >
+      <header className="twiggy-header text-foreground">
         <div className="twiggy-header-row">
           <div className="twiggy-title">
-            <p className="twiggy-kicker">Est. dusk service</p>
+            <p className="twiggy-kicker">Food ordering</p>
             <p className="twiggy-wordmark">Twiggy Genie</p>
-            <p className={`mt-1 text-sm ${scene === "street" ? "text-[#F7F3EA]/80" : "text-muted-foreground"}`}>
-              A dusk dining room for careful orders
+            <p className="mt-1 text-sm text-muted-foreground">
+              Browse kitchens, ask Genie, and confirm every order with Yes.
             </p>
           </div>
           <div className="twiggy-actions">
-            {scene !== "table" ? (
-              <>
-                <Button type="button" className="h-10 px-4 max-md:flex-1" onClick={() => enterRoom(false)}>
-                  Enter Twiggy
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={`h-10 px-4 max-md:flex-1 ${scene === "street" ? "border-[#D0AD74]/50 bg-[#191815] text-[#F7F3EA] hover:bg-[#26231E] hover:text-[#F7F3EA]" : ""}`}
-                  onClick={() => enterRoom(true)}
-                >
-                  Skip animation
-                </Button>
-              </>
-            ) : (
-              <Button type="button" variant="outline" className="h-10 px-4" onClick={() => setScene("street")}>
-                Back to street
-              </Button>
-            )}
+            <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("home")}>
+              Home
+            </Button>
+            <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("menu")}>
+              Menu
+            </Button>
+            <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("chat")}>
+              Chat
+            </Button>
+            <Button type="button" variant="outline" className="h-11 px-4" onClick={skipIntro}>
+              Skip
+            </Button>
             {signedIn ? (
               <>
                 <Button
                   type="button"
                   variant="outline"
-                  className={`h-10 px-4 ${scene === "street" ? "border-[#D0AD74]/50 bg-[#191815]/40 text-[#F7F3EA] hover:bg-[#26231E] hover:text-[#F7F3EA]" : ""}`}
+                  className="h-11 px-4"
                   onClick={() => setProfileOpen(true)}
                 >
                   Profile
                 </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className={`h-10 px-4 ${scene === "street" ? "border-[#D0AD74]/50 bg-[#191815]/40 text-[#F7F3EA] hover:bg-[#26231E] hover:text-[#F7F3EA]" : ""}`}
-                  onClick={logout}
-                >
+                <Button type="button" variant="outline" className="h-11 px-4" onClick={logout}>
                   Log out
                 </Button>
               </>
             ) : null}
+            <Button
+              type="button"
+              className="h-11 px-4"
+              onClick={() => {
+                setScreen("cart");
+                setCartOpen(true);
+              }}
+            >
+              Cart · {cartCount}
+            </Button>
           </div>
         </div>
-        {scene !== "street" ? (
-          <div className="twiggy-moods">
-            {(
-              [
-                ["default", "House lamps"],
-                ["jain", "Jain / veg"],
-                ["night", "Late night"],
-                ["dessert", "Dessert"],
-                ["spicy", "Spicy"],
-              ] as const
-            ).map(([value, label]) => (
-              <Button
-                key={value}
-                type="button"
-                size="sm"
-                variant={mood === value ? "default" : "outline"}
-                onClick={() => {
-                  moodTouched.current = true;
-                  setMood(value);
-                }}
-              >
-                {label}
-              </Button>
-            ))}
-          </div>
-        ) : null}
+        <div className="twiggy-moods">
+          {(
+            [
+              ["default", "House"],
+              ["jain", "Jain"],
+              ["night", "Late night"],
+              ["dessert", "Dessert"],
+              ["spicy", "Spicy"],
+            ] as const
+          ).map(([value, label]) => (
+            <Button
+              key={value}
+              type="button"
+              size="sm"
+              variant={mood === value ? "default" : "outline"}
+              onClick={() => {
+                moodTouched.current = true;
+                setMood(value);
+              }}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
       </header>
 
-      {scene === "walking" ? (
-        <main className="relative z-20 mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-6xl items-end px-3 pb-8">
-          <p className="twiggy-panel px-5 py-4 text-sm">
-            Walking in. The host is waiting at the table.
-          </p>
-        </main>
-      ) : scene === "street" ? (
-        <main className="twiggy-street-main mx-auto flex min-h-[calc(100dvh-8.5rem)] w-full max-w-6xl flex-col justify-end gap-4 px-4 pb-6 md:flex-row md:items-end md:justify-between">
-          <div className="grid max-w-md gap-3">
-            {sessionBanner}
-            <div className="twiggy-street-copy hidden md:block">
-              <p className="twiggy-kicker">Tonight</p>
-              <h1 className="mt-2 font-heading text-3xl leading-tight md:text-4xl">The door is warm. Dinner can wait for a Yes.</h1>
-              <p className="mt-3 text-sm text-[#F7F3EA]/90">Swipe up to enter.</p>
-              <p className="mt-2 hidden text-sm text-[#F7F3EA]/75 md:block">
-                Use Enter Twiggy, Skip animation, or the login card. Ordering never depends on the camera.
-              </p>
-            </div>
-          </div>
-          {!signedIn ? (
+      <main className="twiggy-table-main twiggy-screen mx-auto grid w-full max-w-6xl gap-4 px-4 pb-24 md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)] md:pb-10">
+        <div className="grid min-w-0 gap-4">
+          {sessionBanner}
+          {refused ? (
+            <p className="twiggy-alert px-3 py-2 text-sm" role="status">
+              Genie refused this request. The cart was left unchanged. Ask for a dish that fits the
+              saved profile, or update the profile.
+            </p>
+          ) : null}
+          {!sessionReady ? (
+            <p className="twiggy-panel px-4 py-3 text-sm" role="status">
+              Loading your session…
+            </p>
+          ) : null}
+          {!signedIn && sessionReady ? (
             <AuthPanel onAuthed={(next) => void handleAuthed(next)} />
           ) : null}
-          {signedIn ? (
-            <div className="twiggy-panel w-full max-w-md p-5">
-              <p className="font-heading text-2xl">Welcome back{user?.name ? `, ${user.name}` : ""}.</p>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Enter the dining room to chat, browse, and preview.
-              </p>
-            </div>
-          ) : null}
-        </main>
-      ) : (
-        <main className="twiggy-table-main mx-auto grid w-full max-w-6xl gap-4 px-4 pb-10 md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)]">
-          <div className="md:col-span-2">
-            <TableFigure state={tableState} reducedMotion={reducedMotion} />
-            <p className="twiggy-kicker mt-2" role="status">
-              {tableCaption(tableState)}
+          {previewError ? (
+            <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
+              {previewError} The kitchen has not started. Preview again when the cart looks right.
             </p>
-          </div>
-          <div className="grid min-w-0 gap-4">
-            {sessionBanner}
-            {tableState === "refused" ? (
-              <p className="twiggy-alert px-3 py-2 text-sm" role="status">
-                Genie refused this request. The table is holding, and the cart was left unchanged.
-                Ask for a dish that fits the saved profile, or update the profile.
-              </p>
-            ) : null}
-            {!sessionReady ? (
-              <p className="twiggy-panel px-4 py-3 text-sm" role="status">
-                Loading your table session…
-              </p>
-            ) : null}
-            {!signedIn && sessionReady ? (
-              <AuthPanel onAuthed={(next) => void handleAuthed(next)} />
-            ) : null}
-            {previewError ? (
-              <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
-                {previewError} The kitchen has not started. Preview again when the cart looks right.
-              </p>
-            ) : null}
-            {preview ? (
-              <div className="max-md:order-1">
-                <PreviewCard
-                  preview={preview}
-                  busy={busy}
-                  highValueConfirmed={highValueConfirmed}
-                  onHighValueChange={setHighValueConfirmed}
-                  onYes={() => void placeOrder()}
-                  onDismiss={() => setPreview(null)}
-                  onRepreview={() => void previewOrder(true)}
-                />
-              </div>
-            ) : null}
-            <div className={preview ? "max-md:order-2" : "max-md:order-1"}>
-            <Tabs defaultValue="chat">
-              <TabsList>
-                <TabsTrigger value="chat">Genie chat</TabsTrigger>
-                <TabsTrigger value="menu">Menu fallback</TabsTrigger>
-              </TabsList>
-              <TabsContent value="chat">
-                <ChatPanel
-                  disabled={!signedIn || !sessionReady}
-                  onBusyChange={(next) => {
-                    setChatBusy(next);
-                    if (!next) setChatPhase(null);
-                  }}
-                  onPhaseChange={setChatPhase}
-                  onGenieReply={(text) => {
-                    setLastGenieReply(text);
-                    if (isRefusalReply(text)) setPreview(null);
-                  }}
-                  onUserMessage={(text) => {
-                    setLastGenieReply(null);
-                    if (/\bspicy\b/i.test(text)) {
-                      moodTouched.current = true;
-                      setMood("spicy");
-                    }
-                  }}
-                  onPreview={(next) => {
-                    setPreview(next);
-                    setCartOpen(false);
-                  }}
-                  onAfterTurn={async () => {
-                    await refreshCart();
-                    try {
-                      const body = await api("/api/cart");
-                      if (normalizeCart(body).items.length === 0) {
-                        setPreview(null);
-                      }
-                    } catch {
-                      /* keep the last cart error path in refreshCart */
-                    }
-                    await refreshLatestOrder();
-                  }}
-                />
-              </TabsContent>
-              <TabsContent value="menu">
-                <MenuBrowser
-                  city={user?.city}
-                  diet={user?.diet}
-                  allergens={user?.allergens}
-                  disabled={!signedIn}
-                  onAdded={() => void refreshCart()}
-                />
-              </TabsContent>
-            </Tabs>
-            </div>
-            {order && !(order.status === "DELIVERED" && (cartCount > 0 || preview)) ? (
-              <div className="max-md:order-3">
-                <TrackingPanel
-                  order={order}
-                  error={orderError}
-                  busy={busy}
-                  onRefresh={() => void refreshOrder()}
-                  onCancel={() => void cancelOrder()}
-                />
-              </div>
-            ) : null}
-          </div>
-          <aside className="hidden min-w-0 md:block">{cartPanel}</aside>
-        </main>
-      )}
+          ) : null}
 
-      {scene === "table" ? (
-        <div className="twiggy-cart-bar md:hidden">
-          <Button type="button" className="h-12 w-full" onClick={() => setCartOpen(true)}>
-            {cartStale
-              ? "Cart needs Retry"
-              : `Cart · ${cartCount} ${cartCount === 1 ? "dish" : "dishes"}`}
-          </Button>
+          {screen === "home" ? (
+            <section className="grid gap-4">
+              <div className="twiggy-panel grid gap-3 p-5">
+                <p className="twiggy-kicker">Home</p>
+                <h1 className="text-3xl font-bold tracking-tight text-white md:text-4xl">
+                  {signedIn
+                    ? `Hungry${user?.name ? `, ${user.name}` : ""}?`
+                    : "Order dinner after you sign in."}
+                </h1>
+                <p className="text-sm text-muted-foreground">
+                  {introSkipped
+                    ? "You skipped ahead. Browse a category, open Genie chat, or fill the cart."
+                    : "Pick a category, open a dish, or send the example prompt to Genie. Mood buttons only change the look."}
+                </p>
+                <div className="twiggy-home-actions flex flex-wrap gap-2">
+                  <Button type="button" className="h-11" onClick={() => setScreen("menu")} disabled={!signedIn}>
+                    Browse menu
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11"
+                    onClick={() => setScreen("chat")}
+                    disabled={!signedIn}
+                  >
+                    Genie chat
+                  </Button>
+                  {order ? (
+                    <Button type="button" variant="outline" className="h-11" onClick={() => setScreen("tracking")}>
+                      Track order
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+              <div className="twiggy-category-row" aria-label="Home categories">
+                {CUISINES.map((item) => (
+                  <Button
+                    key={item}
+                    type="button"
+                    variant="outline"
+                    disabled={!signedIn}
+                    onClick={() => {
+                      setHomeCuisine(item);
+                      setScreen("categories");
+                    }}
+                  >
+                    {item}
+                  </Button>
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          {screen === "categories" || screen === "menu" ? (
+            <MenuBrowser
+              key={`${homeCuisine}-${screen}`}
+              city={user?.city}
+              diet={user?.diet}
+              allergens={user?.allergens}
+              disabled={!signedIn}
+              startCuisine={screen === "categories" ? homeCuisine : ""}
+              onAdded={() => void refreshCart()}
+            />
+          ) : null}
+
+          <div className={screen === "chat" ? "block" : "hidden"}>
+            <ChatPanel
+              disabled={!signedIn || !sessionReady}
+              onBusyChange={setChatBusy}
+              onGenieReply={(text) => {
+                setLastGenieReply(text);
+                if (isRefusalReply(text)) setPreview(null);
+              }}
+              onUserMessage={() => {
+                setLastGenieReply(null);
+              }}
+              onPreview={(next) => {
+                setPreview(next);
+                setCartOpen(false);
+                setScreen("preview");
+              }}
+              onAfterTurn={async (reply) => {
+                await refreshCart();
+                try {
+                  const body = await api("/api/cart");
+                  if (normalizeCart(body).items.length === 0) {
+                    setPreview(null);
+                  }
+                } catch {
+                  /* keep the last cart error path in refreshCart */
+                }
+                await refreshLatestOrder();
+                if (/\bis placed\b/i.test(reply)) {
+                  setScreen("placed");
+                }
+              }}
+            />
+          </div>
+
+          {screen === "cart" ? (
+            <p className="twiggy-panel px-4 py-3 text-sm md:hidden" role="status">
+              The cart sheet is open. Change quantities, then preview the order.
+            </p>
+          ) : null}
+
+          {screen === "preview" && preview ? (
+            <PreviewCard
+              preview={preview}
+              busy={busy}
+              highValueConfirmed={highValueConfirmed}
+              onHighValueChange={setHighValueConfirmed}
+              onYes={() => void placeOrder()}
+              onDismiss={() => {
+                setPreview(null);
+                setScreen("cart");
+              }}
+              onRepreview={() => void previewOrder(true)}
+            />
+          ) : null}
+
+          {screen === "placed" && order ? (
+            <OrderPlaced order={order} onTrack={() => setScreen("tracking")} />
+          ) : null}
+
+          {screen === "tracking" && order ? (
+            <TrackingPanel
+              order={order}
+              error={orderError}
+              busy={busy}
+              onRefresh={() => void refreshOrder()}
+              onCancel={() => void cancelOrder()}
+            />
+          ) : null}
+
+          {screen === "tracking" && !order ? (
+            <p className="twiggy-panel px-4 py-3 text-sm" role="status">
+              No order is on the ticket yet. Preview the cart and press Yes to place one.
+            </p>
+          ) : null}
+
+          {screen === "placed" && !order ? (
+            <p className="twiggy-panel px-4 py-3 text-sm" role="status">
+              The order ticket is still loading. Open tracking in a moment, or retry from the cart.
+            </p>
+          ) : null}
         </div>
-      ) : null}
+        <aside className="hidden min-w-0 md:block">{cartPanel}</aside>
+      </main>
+
+      <nav className="twiggy-nav-bar md:hidden" aria-label="Ordering">
+        <Button type="button" variant={screen === "home" ? "default" : "outline"} onClick={() => setScreen("home")}>
+          Home
+        </Button>
+        <Button
+          type="button"
+          variant={screen === "menu" || screen === "categories" ? "default" : "outline"}
+          onClick={() => setScreen("menu")}
+        >
+          Menu
+        </Button>
+        <Button type="button" variant={screen === "chat" ? "default" : "outline"} onClick={() => setScreen("chat")}>
+          Chat
+        </Button>
+        <Button
+          type="button"
+          variant={screen === "cart" ? "default" : "outline"}
+          onClick={() => {
+            setScreen("cart");
+            setCartOpen(true);
+          }}
+        >
+          {cartStale ? "Retry" : `Cart ${cartCount}`}
+        </Button>
+      </nav>
 
       <Sheet open={cartOpen} onOpenChange={setCartOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-md border-t border-[#A7793D]/30 bg-card">
-          <div className="mx-auto mt-2 h-px w-12 bg-[#A7793D]/50" aria-hidden="true" />
+        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-3xl border-t border-[#E0B15A]/30 bg-card md:hidden">
           <SheetHeader>
-            <SheetTitle className="font-heading text-2xl">Cart</SheetTitle>
+            <SheetTitle className="text-2xl font-bold tracking-tight text-white">Cart</SheetTitle>
           </SheetHeader>
           <div className="px-4 pb-6">{cartPanel}</div>
         </SheetContent>

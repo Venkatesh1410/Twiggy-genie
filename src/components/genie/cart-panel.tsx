@@ -43,8 +43,9 @@ export function CartPanel({
     <Card className={`twiggy-panel ${stale ? "twiggy-stale-cart" : ""}`}>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <div>
-          <p className="twiggy-kicker">Tonight</p>
-          <CardTitle className="font-heading text-3xl">Cart on the table</CardTitle>
+          <p className="twiggy-kicker">Cart</p>
+          <CardTitle className="text-3xl font-bold tracking-tight text-white">Your order</CardTitle>
+          <p className="text-sm text-[#C8C8C8]">Quantities, dish cards, and the total stay on this ticket.</p>
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={onRefresh}>
           Refresh
@@ -66,13 +67,13 @@ export function CartPanel({
         ) : null}
         {loading && !stale && cart.items.length === 0 && !error ? (
           <p className="text-sm" role="status">
-            Loading the cart on the table…
+            Loading the cart…
           </p>
         ) : stale ? null : cart.items.length === 0 ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             {refused
               ? "Genie refused this request. The cart stayed empty. Ask for a dish that fits the saved profile, or update the profile."
-              : "The cart is empty. Ask Genie for dinner, or add a dish from the menu fallback. Preview stays closed until a dish is on the table."}
+              : "The cart is empty. Ask Genie for dinner, or add a dish from the menu. Preview stays closed until a dish is in the cart."}
           </p>
         ) : (
           <ul className="grid gap-4">
@@ -88,23 +89,25 @@ export function CartPanel({
                   proof={cart.map_proof}
                   fallbackEta={cart.eta}
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="twiggy-stepper">
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       onClick={() => onQuantity(item, Math.max(1, item.quantity - 1))}
                       disabled={busy || stale || item.quantity <= 1}
+                      aria-label={`Decrease ${item.name}`}
                     >
                       −
                     </Button>
-                    <span className="min-w-6 text-center text-sm">{item.quantity}</span>
+                    <span className="min-w-8 text-center text-sm font-semibold">{item.quantity}</span>
                     <Button
                       type="button"
                       size="sm"
                       variant="outline"
                       onClick={() => onQuantity(item, item.quantity + 1)}
                       disabled={busy || stale}
+                      aria-label={`Increase ${item.name}`}
                     >
                       +
                     </Button>
@@ -123,14 +126,14 @@ export function CartPanel({
             ))}
           </ul>
         )}
-        <div className="flex items-center justify-between border-t border-[#A7793D]/30 pt-3 text-sm">
-          <span className="tracking-wide uppercase">Total</span>
-          <strong className="font-heading text-2xl">
+        <div className="flex items-center justify-between border-t border-[#E0B15A]/25 pt-3 text-sm">
+          <span className="font-semibold uppercase tracking-wide text-muted-foreground">Total</span>
+          <strong className="text-2xl font-bold tracking-tight text-white">
             {stale ? "—" : <Rupee value={total} />}
           </strong>
         </div>
         {stale ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             Dish cards and map proof stay hidden while the cart is stale. Retry to load them again.
           </p>
         ) : loading && cart.items.length === 0 ? (
@@ -138,9 +141,9 @@ export function CartPanel({
             Dish cards load with the cart.
           </p>
         ) : cart.items.length === 0 ? (
-          <p className="text-sm">A dish card appears after a dish is added.</p>
+          <p className="text-sm text-muted-foreground">A dish card appears after a dish is added.</p>
         ) : lookupFailed ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             The road lookup was unavailable. The dish card keeps the scored ETA
             {typeof cart.map_proof?.scored_eta_minutes === "number"
               ? ` of ${cart.map_proof.scored_eta_minutes} min`
@@ -150,20 +153,20 @@ export function CartPanel({
             .
           </p>
         ) : cart.map_proof ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             Expected delivery {cart.map_proof.expected_delivery_minutes} min. Kitchen time, road, and
             OpenStreetMap proof sit on the dish card.
           </p>
         ) : typeof cart.eta === "number" ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             Scored ETA {cart.eta} min. Map proof is not on this ticket yet.
           </p>
         ) : (
-          <p className="text-sm">ETA is still being scored for this cart.</p>
+          <p className="text-sm text-muted-foreground">ETA is still being scored for this cart.</p>
         )}
         <Button
           type="button"
-          className="h-11"
+          className="h-12"
           onClick={onPreview}
           disabled={busy || stale || loading || cart.items.length === 0}
         >

@@ -33,21 +33,21 @@ export function PreviewCard({
   return (
     <Card className="twiggy-preview twiggy-panel bg-card">
       <CardHeader>
-        <p className="twiggy-kicker">Confirm the table</p>
-        <CardTitle className="font-heading text-3xl">Preview before the kitchen starts</CardTitle>
+        <p className="twiggy-kicker">Checkout</p>
+        <CardTitle className="text-3xl font-bold tracking-tight text-white">Preview before Yes</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
         {preview.confirmation_id ? (
-          <p className="text-sm">
-            Confirmation <span className="font-mono">{preview.confirmation_id}</span>
+          <p className="text-sm text-muted-foreground">
+            Confirmation <span className="font-mono text-white">{preview.confirmation_id}</span>
           </p>
         ) : (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             Confirm the high-value total, then preview again to receive a confirmation id.
           </p>
         )}
         {preview.items.length === 0 ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             This preview has no dishes. Keep editing, fill the cart, and preview again.
           </p>
         ) : (
@@ -71,7 +71,7 @@ export function PreviewCard({
         <p className="flex items-end justify-between gap-3 text-sm">
           <span>
             Total{" "}
-            <strong className="font-heading text-2xl">
+            <strong className="text-2xl font-bold tracking-tight text-white">
               <Rupee value={preview.total} />
             </strong>
           </span>
@@ -86,12 +86,12 @@ export function PreviewCard({
           )}
         </p>
         {lookupFailed ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             The road lookup was unavailable. The dish card keeps the scored ETA. This is not live
             traffic.
           </p>
         ) : !preview.map_proof ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             Map proof is not on this preview yet. The scored ETA stays until the pins and road lookup
             return.
           </p>

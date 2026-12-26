@@ -1,6 +1,7 @@
 import {
   dishNameMatches,
   dishSafeForUser,
+  hasActSignal,
   HIGH_VALUE_LIMIT,
   isStatusQuestion,
   parseRequest,
@@ -388,6 +389,23 @@ export async function runDeterministicPlanner(input: {
     return { text: ask.question, preview: null, confirmation_id: null, awaiting: null };
   }
 
+  if (
+    cart.items.length > 0 &&
+    !parsed.wantsBetter &&
+    !parsed.wantsSummary &&
+    !parsed.wantsBest &&
+    !parsed.makeItTwo &&
+    !parsed.swapPaneer &&
+    !hasActSignal(parsed)
+  ) {
+    return {
+      text: pendingConfirmationReply(cart, user, null, "yes"),
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+
   const found = await collectCandidates(mcp, emit, user, parsed);
   if (found.restaurantMiss) {
     return {
@@ -512,6 +530,25 @@ function cartRecommendation(
   const eta = preview?.eta_minutes ?? cart.eta_minutes;
   const qty = item.quantity > 1 ? `${item.quantity} × ` : "";
   return `${qty}${item.name} from ${cart.restaurant_name ?? "the restaurant"}, ₹${item.unit_price}, ${safetyPhrase(user, item)}. Total ₹${total}, scored ETA ${eta ?? "?"} min; Reply yes to place.`;
+}
+
+export function pendingConfirmationReply(
+  cart: CartView | null | undefined,
+  user: UserProfile,
+  preview?: Record<string, unknown> | null,
+  awaiting?: "yes" | "high_value" | null,
+): string {
+  if (!cart?.items.length) {
+    return "The cart is empty. What should I order?";
+  }
+  if (awaiting === "high_value") {
+    const total = Number(preview?.total ?? cart.total);
+    const item = cart.items[0];
+    const qty = item && item.quantity > 1 ? `${item.quantity} × ` : "";
+    const name = item?.name ?? "the current cart";
+    return `${qty}${name} stays in the cart. Total ₹${total}, which is above ₹2000. Reply yes if you want me to keep this total?`;
+  }
+  return cartRecommendation(cart, user, preview);
 }
 
 async function handleFollowUp(input: {

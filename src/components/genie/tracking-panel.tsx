@@ -49,8 +49,8 @@ export function TrackingPanel({
   return (
     <Card className="twiggy-panel">
       <CardHeader>
-        <p className="twiggy-kicker">Kitchen</p>
-        <CardTitle className="font-heading text-3xl">Order on the way</CardTitle>
+        <p className="twiggy-kicker">Tracking</p>
+        <CardTitle className="text-3xl font-bold tracking-tight text-white">Order on the way</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
         {error ? (
@@ -97,18 +97,18 @@ export function TrackingPanel({
           </ul>
         )}
         {lookupFailed && order.map_proof ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             The road lookup was unavailable. The dish card keeps the scored ETA of{" "}
             {order.map_proof.scored_eta_minutes} min. This is not live traffic.
           </p>
         ) : !order.map_proof ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             {typeof order.eta === "number"
               ? `Map proof is not on this order yet. Scored ETA ${order.eta} min stays.`
               : "Map proof is not on this order yet. Tracking will fill the dish card when the ticket returns."}
           </p>
         ) : null}
-        <p className="text-sm">Tracking updates on its own every few seconds.</p>
+        <p className="text-sm text-muted-foreground">Tracking updates on its own every few seconds.</p>
         <div className="flex flex-wrap gap-2 pt-1">
           <Button type="button" variant="outline" className="h-10" onClick={onRefresh} disabled={busy}>
             Refresh tracking

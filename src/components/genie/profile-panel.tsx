@@ -94,9 +94,9 @@ export function ProfilePanel({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto border border-[#A7793D]/25 bg-card sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto border border-[#E0B15A]/25 bg-card sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="font-heading text-3xl">Your table card</DialogTitle>
+          <DialogTitle className="text-3xl font-bold tracking-tight text-white">Your profile</DialogTitle>
           <DialogDescription>
             Diet, allergens, city, budget, and address stay visible to Genie and the kitchen checks.
           </DialogDescription>

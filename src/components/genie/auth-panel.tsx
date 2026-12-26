@@ -97,10 +97,10 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
   return (
     <Card className="twiggy-panel twiggy-auth w-full max-w-md">
       <CardHeader className="gap-2">
-        <p className="twiggy-kicker">Guest card</p>
-        <CardTitle className="font-heading text-3xl max-md:text-2xl">Sign in to order</CardTitle>
+        <p className="twiggy-kicker">Account</p>
+        <CardTitle className="text-3xl font-bold tracking-tight text-white max-md:text-2xl">Sign in to order</CardTitle>
         <CardDescription>
-          Login stays available even if the 3D entrance fails. Use Skip animation to sit down without the camera.
+          Login stays available on this screen. Use Skip to go straight to the menu.
         </CardDescription>
       </CardHeader>
       <CardContent>

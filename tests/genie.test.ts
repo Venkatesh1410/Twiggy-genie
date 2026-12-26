@@ -379,6 +379,72 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.ok((bestCart.eta_minutes ?? 99) <= 30);
   });
 
+  test("okay after a spicy preview keeps the pending dish and does not place", async () => {
+    const { user } = await freshUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 400,
+    });
+    const first = await genie.runGenieTurn({
+      user,
+      message: "order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian",
+    });
+    assert.equal(first.placed, false);
+    assert.match(first.text, /Reply yes to place/);
+    const firstCart = await commerce.getCart(user);
+    assert.equal(firstCart.items.length, 1);
+    assert.equal(firstCart.items[0]?.quantity, 1);
+    const firstDishId = firstCart.items[0]!.dish_id;
+    const firstQty = firstCart.items[0]!.quantity;
+    const firstTotal = firstCart.total;
+    const firstEta = firstCart.eta_minutes;
+    const firstDish = await commerce.getDish(firstDishId);
+    assert.ok(firstDish);
+    assert.equal(firstDish.veg_type, "veg");
+    assert.ok(firstDish.spice_level >= 3);
+    assert.equal(firstDish.allergens.map((value) => value.toLowerCase()).includes("peanut"), false);
+    assert.ok((firstTotal ?? 0) <= 300);
+    assert.ok((firstEta ?? 99) <= 30);
+    assert.ok(first.confirmation_id);
+
+    const okayTurn = await genie.runGenieTurn({ user, message: "okay" });
+    assert.equal(okayTurn.placed, false);
+    assert.match(okayTurn.text, /Reply yes to place/i);
+    assert.doesNotMatch(okayTurn.text, /Medu Vada/i);
+    const okayCart = await commerce.getCart(user);
+    assert.equal(okayCart.items.length, 1);
+    assert.equal(okayCart.items[0]?.dish_id, firstDishId);
+    assert.equal(okayCart.items[0]?.quantity, firstQty);
+    assert.equal(okayCart.total, firstTotal);
+    assert.equal(okayCart.eta_minutes, firstEta);
+    assert.ok((okayCart.total ?? 0) <= 300);
+    assert.ok((okayCart.eta_minutes ?? 99) <= 30);
+    const okayDish = await commerce.getDish(okayCart.items[0]!.dish_id);
+    assert.ok(okayDish);
+    assert.equal(okayDish.veg_type, "veg");
+    assert.ok(okayDish.spice_level >= 3);
+    assert.equal(okayDish.allergens.map((value) => value.toLowerCase()).includes("peanut"), false);
+    const mutating = okayTurn.events.filter(
+      (event) =>
+        event.type === "tool_call" &&
+        ["search_restaurants", "get_menu", "add_to_cart", "remove_from_cart", "update_cart", "preview_order"].includes(
+          String(event.name),
+        ),
+    );
+    assert.equal(mutating.length, 0);
+    assert.equal(okayTurn.confirmation_id, first.confirmation_id);
+    const ordersAfterOkay = await commerce.listOrders(user);
+    assert.equal(ordersAfterOkay.length, 0);
+
+    const yesTurn = await genie.runGenieTurn({ user, message: "yes" });
+    assert.equal(yesTurn.placed, true);
+    const orders = await commerce.listOrders(user);
+    assert.equal(orders.length, 1);
+    assert.equal(orders[0]?.items[0]?.dish_id, firstDishId);
+    assert.equal(orders[0]?.items[0]?.quantity, 1);
+  });
+
   test("a new spicy request replaces a leftover cart instead of stacking", async () => {
     const { user } = await freshUser({
       diet: "veg",

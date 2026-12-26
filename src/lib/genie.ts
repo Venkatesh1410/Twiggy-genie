@@ -4,6 +4,7 @@ import {
   cartFitsRequest,
   constraintsFrom,
   hasFreshConstraints,
+  isAmbiguousAck,
   isPlainYes,
   isStatusQuestion,
   isYesBut,
@@ -13,7 +14,13 @@ import {
   shouldAskClarifyingQuestion,
 } from "./genie-policy";
 import { estimateGroqCostUsd, llmEnabled, runLlmTurn, type LlmUsage } from "./genie-llm";
-import { answerStatusQuestion, emitTool, previewAndWait, runDeterministicPlanner } from "./genie-planner";
+import {
+  answerStatusQuestion,
+  emitTool,
+  pendingConfirmationReply,
+  previewAndWait,
+  runDeterministicPlanner,
+} from "./genie-planner";
 import { loadGenieSession, saveGenieSession, type GenieSession } from "./genie-session";
 import { GenieMcpSession } from "./genie-tools";
 import type { UserProfile } from "./types";
@@ -103,6 +110,11 @@ export async function runGenieTurn(input: {
       const conflict = profileConflict(parseRequest(input.message, input.user), input.user);
       text = conflict.conflict ? conflict.reply : "";
       // Saved profile wins. Do not search, add, remove, or preview.
+    } else if (session.awaiting && isAmbiguousAck(input.message)) {
+      const viewed = await emitTool(mcp, countingEmit, "view_cart", {});
+      const live = viewed.cart ?? cart;
+      text = pendingConfirmationReply(live, input.user, session.preview, session.awaiting);
+      // okay is not a new order and is not a plain yes. Keep the pending cart and confirmation.
     } else if (isYesBut(input.message) || (session.awaiting && !isPlainYes(input.message))) {
       const parsed = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
       if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest) {
@@ -246,7 +258,7 @@ export async function runGenieTurn(input: {
     const rawParsed = parseRequest(input.message, input.user);
     const latest = mergeConstraints(rawParsed, session.constraints);
     const conflicted = profileConflict(rawParsed, input.user).conflict;
-    if (rawParsed.wantsStatus || isStatusQuestion(input.message) || conflicted) {
+    if (rawParsed.wantsStatus || isStatusQuestion(input.message) || conflicted || isAmbiguousAck(input.message)) {
       // Keep the saved spicy, diet, allergen, budget, and ETA limits.
     } else if (!rawParsed.wantsBetter && !rawParsed.wantsSummary && !rawParsed.wantsBest) {
       if (hasFreshConstraints(rawParsed) || !session.constraints) {

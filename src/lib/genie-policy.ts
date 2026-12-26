@@ -235,6 +235,14 @@ export function isPlainYes(text: string): boolean {
   return /^(yes|yes please|yes, place it|yes place it|confirm|haan|theek hai)$/.test(value);
 }
 
+export function isAmbiguousAck(text: string): boolean {
+  const value = normalizeMessage(text)
+    .toLowerCase()
+    .replace(/[.!,]+$/g, "")
+    .trim();
+  return /^(ok|okay|okey|k|kk|sure|alright|all right|fine|got it|cool|sounds good|hmm|hm)$/.test(value);
+}
+
 export function isYesBut(text: string): boolean {
   const value = normalizeMessage(text).toLowerCase();
   return /^yes\b/.test(value) && /\bbut\b/.test(value);

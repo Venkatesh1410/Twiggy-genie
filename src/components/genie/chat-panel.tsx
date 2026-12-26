@@ -17,7 +17,7 @@ export function isRefusalReply(text: string) {
 function TraceReceipt({ traces }: { traces: ToolTrace[] }) {
   if (traces.length === 0) return null;
   return (
-    <details className="mt-2 border-t border-[#A7793D]/25 pt-2 text-xs">
+    <details className="mt-2 border-t border-[#E0B15A]/25 pt-2 text-xs">
       <summary className="cursor-pointer font-medium tracking-wide">What Genie checked</summary>
       <ol className="mt-2 grid gap-2">
         {traces.map((trace) => (
@@ -80,7 +80,7 @@ export function ChatPanel({
 }: {
   disabled?: boolean;
   onPreview?: (preview: PreviewState) => void;
-  onAfterTurn?: () => void | Promise<void>;
+  onAfterTurn?: (reply: string) => void | Promise<void>;
   onUserMessage?: (text: string) => void;
   onBusyChange?: (busy: boolean) => void;
   onGenieReply?: (text: string) => void;
@@ -182,7 +182,7 @@ export function ChatPanel({
         ),
       );
       onGenieReply?.(finished);
-      await onAfterTurn?.();
+      await onAfterTurn?.(finished);
     } catch (err) {
       const messageText = formatApiError(err, "POST /api/chat");
       setError(messageText);
@@ -200,20 +200,20 @@ export function ChatPanel({
   return (
     <Card className="twiggy-panel flex h-full min-h-[22rem] flex-col">
       <CardHeader>
-        <p className="twiggy-kicker">Table service</p>
-        <CardTitle className="font-heading text-3xl">Genie at your table</CardTitle>
+        <p className="twiggy-kicker">Genie chat</p>
+        <CardTitle className="text-3xl font-bold tracking-tight text-white">Ask for dinner</CardTitle>
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col gap-4">
         {disabled ? (
-          <p className="text-sm">
+          <p className="text-sm text-muted-foreground">
             Log in to talk with Genie and keep a cart. Ordering still works from the menu after you
             sign in.
           </p>
         ) : null}
         {!disabled && messages.length <= 1 && !busy && !error ? (
-          <p className="text-sm">
-            The table is listening. Ask for dinner. The dish card will hold the proof after a plate
-            is chosen.
+          <p className="text-sm text-muted-foreground">
+            Tap the example prompt to send it in one go, or type a craving. The dish card holds the
+            proof after a plate is chosen.
           </p>
         ) : null}
         {busy ? (
@@ -229,13 +229,13 @@ export function ChatPanel({
         ) : null}
         {error ? (
           <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
-            {error} Chat did not finish. Retry the message, or use the menu fallback.
+            {error} Chat did not finish. Retry the message, or use the menu.
           </p>
         ) : null}
         <ScrollArea className="twiggy-chat-log h-56 min-h-0 flex-1 p-3 md:h-72">
           <div className="grid gap-3 pr-2">
             {messages.length === 0 ? (
-              <p className="text-sm">No table talk yet. Ask Genie for dinner when you are ready.</p>
+              <p className="text-sm text-muted-foreground">No table talk yet. Ask Genie for dinner when you are ready.</p>
             ) : (
               messages.map((message) => (
                 <div
@@ -267,7 +267,7 @@ export function ChatPanel({
           type="button"
           variant="secondary"
           className="twiggy-example-prompt h-auto whitespace-normal py-2 text-left"
-          onClick={() => send(EXAMPLE_PROMPT)}
+          onClick={() => void send(EXAMPLE_PROMPT)}
           disabled={disabled || busy}
         >
           {EXAMPLE_PROMPT}

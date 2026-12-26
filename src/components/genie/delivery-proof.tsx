@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { AllergenChips, Rupee, VegMark } from "@/components/genie/dish-meta";
+import { PlatedFood } from "@/components/genie/plated-food";
 import type { MapProof } from "@/lib/map-proof-types";
 
 function pinLabel(pin: { lat: number; lng: number }): string {
@@ -21,8 +22,8 @@ export function DeliveryProof({
     return (
       <section className="twiggy-map-proof" aria-label="Map proof">
         <p className="twiggy-map-proof-kicker">Map proof</p>
-        <p className="font-heading text-xl leading-tight">Map proof is not on this ticket yet</p>
-        <p className="text-sm">
+        <p className="text-xl font-bold tracking-tight text-white">Map proof is not on this ticket yet</p>
+        <p className="text-sm text-muted-foreground">
           {typeof fallbackEta === "number"
             ? `Scored ETA ${fallbackEta} min stays until the restaurant pin, user pin, and road lookup return.`
             : "The restaurant pin, user pin, and road lookup will appear here once the kitchen ticket is ready."}
@@ -38,7 +39,7 @@ export function DeliveryProof({
     <section className="twiggy-map-proof" aria-label="Map proof">
       <p className="twiggy-map-proof-kicker">Map proof</p>
       {compact ? null : (
-        <p className="font-heading text-2xl leading-tight">
+        <p className="text-2xl font-bold tracking-tight text-white">
           Expected delivery {proof.expected_delivery_minutes} min
         </p>
       )}
@@ -67,7 +68,7 @@ export function DeliveryProof({
           <dt>Restaurant pin</dt>
           <dd>
             {proof.restaurant_id}
-            <span className="block text-xs">{pinLabel(proof.restaurant_pin)}</span>
+            <span className="block text-xs text-muted-foreground">{pinLabel(proof.restaurant_pin)}</span>
           </dd>
         </div>
         <div>
@@ -76,11 +77,11 @@ export function DeliveryProof({
         </div>
       </dl>
       {lookupOk ? (
-        <p className="text-sm">
+        <p className="text-sm text-muted-foreground">
           Road time comes from OpenRouteService on OpenStreetMap roads. This is not live traffic.
         </p>
       ) : (
-        <p className="text-sm">
+        <p className="text-sm text-muted-foreground">
           The road lookup was unavailable. Scored ETA {proof.scored_eta_minutes} min stays on this
           card. This is not live traffic.
         </p>
@@ -95,7 +96,7 @@ export function DeliveryProof({
           OpenStreetMap proof
         </a>
       ) : (
-        <p className="text-sm">OpenStreetMap proof link is not available for these pins.</p>
+        <p className="text-sm text-muted-foreground">OpenStreetMap proof link is not available for these pins.</p>
       )}
     </section>
   );
@@ -139,29 +140,34 @@ export function DishCard({
       : scored;
 
   return (
-    <article className="twiggy-dish-card grid gap-3 border border-[#A7793D]/30 p-3">
-      <p className="twiggy-kicker">Dish card</p>
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="font-heading text-xl leading-tight">
-            {typeof quantity === "number" && quantity > 1 ? `${quantity} × ` : ""}
-            {name}
-          </p>
-          <p className="text-sm text-muted-foreground">
-            {restaurant?.trim() ? restaurant : "Restaurant on the ticket"}
-          </p>
+    <article className="twiggy-dish-card grid gap-3 border border-[#E0B15A]/25 p-3">
+      <div className="grid gap-3 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
+        <PlatedFood name={name} size="sm" />
+        <div className="grid gap-2">
+          <p className="twiggy-kicker">Dish card</p>
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-xl font-bold leading-tight tracking-tight text-white">
+                {typeof quantity === "number" && quantity > 1 ? `${quantity} × ` : ""}
+                {name}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                {restaurant?.trim() ? restaurant : "Restaurant on the ticket"}
+              </p>
+            </div>
+            <p className="font-semibold text-white">
+              <Rupee
+                value={
+                  typeof price === "number" && typeof quantity === "number" ? price * quantity : price
+                }
+              />
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <VegMark vegType={vegType} />
+            <AllergenChips allergens={allergens} />
+          </div>
         </div>
-        <p className="font-medium">
-          <Rupee
-            value={
-              typeof price === "number" && typeof quantity === "number" ? price * quantity : price
-            }
-          />
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <VegMark vegType={vegType} />
-        <AllergenChips allergens={allergens} />
       </div>
       <dl className="twiggy-map-proof-grid">
         <div>

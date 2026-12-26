@@ -58,7 +58,7 @@ function SignBoard() {
       ctx.lineWidth = 8;
       ctx.strokeRect(8, 8, 496, 112);
       ctx.fillStyle = "#191815";
-      ctx.font = "600 48px Georgia, serif";
+      ctx.font = "700 42px 'Plus Jakarta Sans', ui-sans-serif, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("TWIGGY GENIE", 256, 68);
