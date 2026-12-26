@@ -131,6 +131,57 @@ function systemPrompt(user: UserProfile): string {
   ].join(" ");
 }
 
+function compactToolContent(name: string, data: Record<string, unknown>, text: string): string {
+  if (name === "get_menu") {
+    const restaurant = data.restaurant as { id?: string; name?: string; is_open?: boolean } | undefined;
+    const dishes = Array.isArray(data.dishes) ? data.dishes : [];
+    return JSON.stringify({
+      restaurant: restaurant
+        ? { id: restaurant.id, name: restaurant.name, is_open: restaurant.is_open }
+        : null,
+      dishes: dishes.map((dish) => {
+        const row = dish as Record<string, unknown>;
+        return {
+          dish_id: row.dish_id ?? row.id,
+          name: row.name,
+          price: row.price,
+          veg_type: row.veg_type,
+          jain_friendly: row.jain_friendly,
+          spice_level: row.spice_level,
+          allergens: row.allergens,
+          prep_minutes: row.prep_minutes,
+        };
+      }),
+    });
+  }
+  if (name === "search_restaurants") {
+    const restaurants = Array.isArray(data.restaurants) ? data.restaurants : [];
+    return JSON.stringify({
+      count: data.count ?? restaurants.length,
+      restaurants: restaurants.slice(0, 8).map((restaurant) => {
+        const row = restaurant as Record<string, unknown>;
+        return {
+          id: row.id,
+          name: row.name,
+          cuisine: row.cuisine,
+          is_open: row.is_open,
+          eta_minutes: row.eta_minutes,
+          rating: row.rating,
+        };
+      }),
+    });
+  }
+  return text.slice(0, 2500);
+}
+
+function rateLimitWaitMs(message: string): number | null {
+  if (!/rate limit/i.test(message)) return null;
+  const match = message.match(/try again in ([0-9.]+)s/i);
+  const seconds = match ? Number(match[1]) : 6;
+  if (!Number.isFinite(seconds) || seconds <= 0) return 6000;
+  return Math.min(8000, Math.ceil(seconds * 1000) + 250);
+}
+
 async function groqChat(
   model: string,
   messages: ChatMessage[],
@@ -141,40 +192,47 @@ async function groqChat(
 }> {
   const key = groqKey();
   if (!key) throw new Error("GROQ_API_KEY is not set.");
-  const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${key}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      temperature: 0.2,
-      messages,
-      tools: tools ? modelToolDefinitions() : undefined,
-      tool_choice: tools ? "auto" : undefined,
-      parallel_tool_calls: tools ? false : undefined,
-    }),
-  });
-  const body = (await response.json()) as {
-    error?: { message?: string };
-    choices?: Array<{ message?: ChatMessage }>;
-    usage?: Partial<LlmUsage>;
-  };
-  if (!response.ok) {
-    throw new Error(body.error?.message || `Groq HTTP ${response.status}`);
+  let lastError = "Groq request failed.";
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        model,
+        temperature: 0.2,
+        messages,
+        tools: tools ? modelToolDefinitions() : undefined,
+        tool_choice: tools ? "auto" : undefined,
+        parallel_tool_calls: tools ? false : undefined,
+      }),
+    });
+    const body = (await response.json()) as {
+      error?: { message?: string };
+      choices?: Array<{ message?: ChatMessage }>;
+      usage?: Partial<LlmUsage>;
+    };
+    if (response.ok) {
+      const raw = body.choices?.[0]?.message;
+      if (!raw) throw new Error("Groq returned no message.");
+      const message = normalizeAssistantMessage(raw);
+      return {
+        message,
+        usage: {
+          prompt_tokens: Number(body.usage?.prompt_tokens ?? 0),
+          completion_tokens: Number(body.usage?.completion_tokens ?? 0),
+          total_tokens: Number(body.usage?.total_tokens ?? 0),
+        },
+      };
+    }
+    lastError = body.error?.message || `Groq HTTP ${response.status}`;
+    const waitMs = rateLimitWaitMs(lastError);
+    if (waitMs == null || attempt === 2) break;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
   }
-  const raw = body.choices?.[0]?.message;
-  if (!raw) throw new Error("Groq returned no message.");
-  const message = normalizeAssistantMessage(raw);
-  return {
-    message,
-    usage: {
-      prompt_tokens: Number(body.usage?.prompt_tokens ?? 0),
-      completion_tokens: Number(body.usage?.completion_tokens ?? 0),
-      total_tokens: Number(body.usage?.total_tokens ?? 0),
-    },
-  };
+  throw new Error(lastError);
 }
 
 export async function runLlmTurn(input: {
@@ -308,7 +366,7 @@ export async function runLlmTurn(input: {
             role: "tool",
             tool_call_id: call.id,
             name,
-            content: result.text.slice(0, 6000),
+            content: compactToolContent(name, result.data, result.text),
           });
         }
       }
