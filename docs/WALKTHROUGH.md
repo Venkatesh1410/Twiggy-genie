@@ -8,7 +8,7 @@ Official public rules: [India AI Open rules](https://acciojob.com/aiopen/rules).
 
 Twiggy Genie lets a diner order from the website or from any MCP client. The scored promise is safety: diet, allergens, closed kitchens, server prices, and a confirmation id live in code. The model may search and fill a cart. It may not place the order. A plain `yes` after preview is what lets the server place the stored confirmation id.
 
-The website is a cream, charcoal, and brass dining room. Search, the 30-minute check, and evals keep the scored ETA. Map proof sits beside that number.
+The website is a cream, charcoal, and brass dining room. Search, the 30-minute check, and evals keep the scored ETA. Map proof sits on the dish card beside that number. Chat replies stay short.
 
 What must never happen: an unsafe dish in the cart, a closed restaurant order, a client price, a reused or stolen confirmation id, another user reading a cart or order, Spice House 7 becoming `R007`, or an order placed because the model said “placed”.
 
@@ -47,11 +47,13 @@ Website, REST, MCP, and Genie share `commerce.ts` and `checkout.ts`. Genie opens
 3. Tools, exact names: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 4. MCP `place_order` is allowed for an external client. Genie’s model tool list omits it. `src/lib/genie-tools.ts` blocks `place_order` unless the server sets `allowPlaceOrder`.
 
-A live probe on 2026-12-26 against `https://twiggy-genie-chi-seven.vercel.app` listed those eight names. `GET /api/health` returned:
+A live probe on 2026-12-26 against `https://twiggy-genie-chi-seven.vercel.app` listed those eight names and then called each one. Demo-profile MCP stored `D0001` Mysore Masala Dosa at ₹343 from `R001`, previewed, placed `ord_05f28af61dd14215e032f27f`, tracked `PLACED`, and cancelled it. `GET /api/health` returned:
 
 ```json
 {"ok":true,"db":true,"groq":false,"map":true,"restaurants":120,"dishes":3000}
 ```
+
+Live health reported `groq: false`, so live Genie is on the planner.
 
 ## Why these design choices
 
@@ -65,7 +67,7 @@ A live probe on 2026-12-26 against `https://twiggy-genie-chi-seven.vercel.app` l
 
 **ETA.** `travel = max(8, round(haversine_km / 22 * 60))`, `eta = prep + travel`. Prep is the slowest dish. No pin uses the city mean lat/lng. Search, the 30-minute check, and evals keep this scored ETA. Closed restaurants stay visible in search unless `orderable` is set, and they cannot be added.
 
-**Map proof.** Cart, preview, tracking, and Genie show kitchen minutes, road km, road minutes, expected delivery, scored ETA, both pins, and an OpenStreetMap link. Road time comes from OpenRouteService on OpenStreetMap roads. It is not live traffic. If the road lookup fails, the scored ETA stays and the reply says the road lookup was unavailable.
+**Map proof.** Cart, preview, tracking, and the dish card show kitchen minutes, road km, road minutes, expected delivery, scored ETA, both pins, and an OpenStreetMap link. Chat replies stay short and point at the dish card. Road time comes from OpenRouteService on OpenStreetMap roads. It is not live traffic. If the road lookup fails, the scored ETA stays on the dish card.
 
 **Server prices.** `addToCart` ignores any client `price`. Cart totals recompute from dish rows.
 
@@ -84,9 +86,9 @@ When the road lookup succeeds, say:
 - Both pins: restaurant lat/lng and the user pin, or the city default pin.
 - OpenStreetMap link: directions between those two pins.
 
-Live cart after the spicy request on 2026-12-26 stored kitchen 12 min, road 3.79 km, road 8 min, expected delivery 20 min, scored ETA 20 min, restaurant pin `12.98349, 77.57642`, user pin `12.96801, 77.58710`, and an OpenStreetMap directions link.
+Live cart after the spicy request on 2026-12-26 stored kitchen 12 min, road 3.79 km, road 8 min, expected delivery 20 min, scored ETA 20 min, restaurant pin `12.98349, 77.57642`, user pin `12.96801, 77.58710`, and an OpenStreetMap directions link. The live spicy reply was `Mysore Masala Dosa (Regular) from Sweet Corner 85, ₹272, vegetarian, no peanuts, spicy. Total ₹272, scored ETA 20 min; Reply yes to place.` The website then added `Proof is on the dish card.`
 
-If the road lookup fails, keep the scored ETA and say the road lookup was unavailable. Local health on 2026-12-26 reported `map: false`, and the local cart proof card showed that unavailable state. Live health reported `map: true`.
+If the road lookup fails, keep the scored ETA on the dish card. Live health reported `map: true`. A live Mumbai non-veg cart for `D1677` Mutton Biryani still had `road_lookup_available: false`, so that ticket kept scored ETA 33 with no road km.
 
 ## 12 likely questions and honest answers
 
@@ -94,7 +96,7 @@ If the road lookup fails, keep the scored ETA and say the road lookup was unavai
 
 2. **Where do the rules live?** In `guardrails.ts`, `checkout.ts`, and `commerce.ts`. REST, MCP, and Genie call those functions. Spice, budget, and ETA on the Groq path are prompt plus planner, not `assertOrderable`.
 
-3. **Walk login → yes.** Demo login, spicy request, cart shows a safe dish, preview, Yes, tracking. Live spicy probe stored `D2114` Mysore Masala Dosa (Regular) from `R085`, ₹272, scored ETA 20, no order until yes.
+3. **Walk login → yes.** Demo login, spicy request, dish card shows a safe dish, preview, Yes, tracking. Live spicy probe stored `D2114` Mysore Masala Dosa (Regular) from `R085`, ₹272, scored ETA 20, no order until yes. After chat `yes`, the live table showed the new `PLACED` order `ord_dc6a8e0c542c07cd4bba4e85` with the dish card.
 
 4. **Why can MCP call `place_order` if Genie cannot?** External clients are the buyer. They must preview, then place with the id. Genie’s runtime model is not the buyer.
 
@@ -110,19 +112,23 @@ If the road lookup fails, keep the scored ETA and say the road lookup was unavai
 
 10. **Where did AI write code, and what did you check?** Cursor agents wrote research, auth, commerce, MCP, Genie, evals, and the dining-room UI. Checks in this repo are `npm test`, MCP probes, `/api/chat` probes, and the 45-case planner eval. `docs/AI_USAGE.md` does not record a separate personal checklist. Say only what you actually ran.
 
-11. **Is Groq live?** Live `GET /api/health` on 2026-12-26 returned `groq: false`. Live Genie uses the deterministic planner. A live spicy chat `done` event reported `model: deterministic-planner` and `fallback: true`. Local health also reported `groq: false`. If Groq is available later and throws, `runSafeLlm` falls back to the planner, and the chat reply shows `Planner fallback`.
+11. **Is Groq live?** Live `GET /api/health` on 2026-12-26 returned `groq: false`. Live Genie uses the deterministic planner. A live spicy chat `done` event reported `model: deterministic-planner` and `fallback: true`. If Groq is available later and throws, `runSafeLlm` falls back to the planner, and the chat reply shows `Planner fallback`.
 
-12. **What is not done?** Groq evals were not run. Live health currently reports `groq: false`. G2 preference memory is not done. G3 tracking is on the table, not pushed into chat. Bonus voice, Hinglish, group link, and weather are not started. Spice, budget, and ETA on a Groq turn are planner and prompt checks, not `assertOrderable`. The ETA-question fix is live. A live re-check on 2026-12-26 left the spicy cart unchanged.
+12. **What is not done?** Groq evals were not run. Live health currently reports `groq: false`. G2 preference memory is not done. G3 tracking is on the table, not pushed into chat. Bonus voice, Hinglish, group link, and weather are not started. Spice, budget, and ETA on a Groq turn are planner and prompt checks, not `assertOrderable`. The ETA-question fix is live. A live re-check on 2026-12-26 left the cart unchanged and kept map proof on the dish card. After chat `yes`, the live table showed the new placed order without a reload.
 
 ## Real failures and fixes
 
-1. **Follow-up dropped the original limits.** Before `fc24abf`, `better option` was parsed as a new request. The cart was already full, so Genie acted without the earlier spicy, ₹300, peanut, veg, and 30-minute limits. Fix in `fc24abf`: save constraints on `genie_sessions`, merge them on follow-up, keep spice ≥ 3, and do not raise quantity. Local probe after the spicy request: `better option` stored `D2707` Pani Puri (Regular), spice 3, veg, ₹92, ETA 23. `summarize and tell the best option` kept quantity 1 and returned to `D2114`. The live re-check on 2026-12-26 stored the same dishes.
+1. **Follow-up dropped the original limits.** Before `fc24abf`, `better option` was parsed as a new request. The cart was already full, so Genie acted without the earlier spicy, ₹300, peanut, veg, and 30-minute limits. Fix in `fc24abf`: save constraints on `genie_sessions`, merge them on follow-up, keep spice ≥ 3, and do not raise quantity. Live re-check on 2026-12-26: after `spicy vegetarian under 300 and 30 minutes` stored `D2114` Mysore Masala Dosa (Regular), ₹272, scored ETA 20, `better option` stored `D1815` Kadai Paneer (Regular) from Tadka Cafe 73, spice 4, veg, ₹272, scored ETA 25. `summarize` kept quantity 1.
 
 2. **Vercel DB guard missed `VERCEL`.** Before this ship commit, `src/lib/db.ts` refused PGlite only when `CURSOR_APP_ID` was set. A Vercel host with no `DATABASE_URL` could open in-memory PGlite, and carts would vanish across isolates. The fix refuses PGlite when `VERCEL`, `NODE_ENV=production`, or `CURSOR_APP_ID` is set and `DATABASE_URL` is missing. Production still needs `DATABASE_URL`.
 
 3. **A leftover demo cart stacked.** On the live demo login, the cart still held Mysore Masala Dosa quantity 1 from an earlier session. The next spicy request added another plate, quantity became 2, and the total became ₹544, over ₹300. Genie then asked whether to pick a cheaper dish. A new order request now removes leftover cart items before it adds the new dish. After that, the same request stores quantity 1.
 
-4. **An ETA question mutated the cart.** Asking `how long will this delivery take?` previously searched, removed the current dish, added another dish, and previewed again. Before the fix, a live re-check showed that bug: after the spicy cart held Mysore Masala Dosa, ₹272, scored ETA 20, the ETA question called `search_restaurants`, `get_menu`, `remove_from_cart`, `add_to_cart`, and `preview_order`, then stored Medu Vada, ₹341, scored ETA 23. The fix answers from the current cart and map proof and does not change dish, quantity, total, or scored ETA. Live re-check after the deploy: the ETA question called only `view_cart`, kept `D2114`, quantity 1, ₹272, scored ETA 20, and replied with kitchen 12 min, road 3.79 km, road 8 min, expected delivery 20 min, and scored ETA 20 min. Local `npm test` covers that case.
+4. **An ETA question mutated the cart.** Asking `how long will this delivery take?` previously searched, removed the current dish, added another dish, and previewed again. Before the fix, a live re-check showed that bug: after the spicy cart held Mysore Masala Dosa, ₹272, scored ETA 20, the ETA question called `search_restaurants`, `get_menu`, `remove_from_cart`, `add_to_cart`, and `preview_order`, then stored Medu Vada, ₹341, scored ETA 23. The fix answers from the current cart and does not change dish, quantity, total, or scored ETA. Live re-check on 2026-12-26: the ETA question called only `view_cart`, kept `D1815` Kadai Paneer (Regular), quantity 1, ₹272, scored ETA 25, kept map proof on the cart, and replied `1× Kadai Paneer (Regular) from Tadka Cafe 73, ₹272, scored ETA 25 min. Proof is on the dish card.` Local `npm test` covers that case.
+
+5. **Profile conflict now refuses.** On 2026-12-26, `help me with a lunch in mumbai under 300...i am non vegetarian but am allergic to fish` called no tools, left the spicy `D2114` cart unchanged, and asked the diner to stay vegetarian or change the profile. `i want anon veg food` and `i want a non veg food` did the same. The reply did not serve a Bengaluru vegetarian dish.
+
+6. **Tracking after Yes kept the previous ticket.** On the live website, **Yes** placed a new order, but the table immediately continued to show the previous order id. The table now waits for the cart and latest order refresh before the turn finishes. Live re-check: chat `yes` placed `ord_dc6a8e0c542c07cd4bba4e85`, and the table showed that same `PLACED` order, an empty cart, and the dish card with road 3.79 km and 8 min.
 
 The docs also tell a 44/45 story: intent 1 treated `300` as quantity, then intent 5 never asked above ₹2000. Git does not contain that failing eval. The quantity parser in `32dc348` already refuses that parse. If asked, say the current parser and the current eval file, and do not invent a failing commit.
 
@@ -130,7 +136,7 @@ The docs also tell a 44/45 story: intent 1 treated `300` as quantity, then inten
 
 Agents read the brief and dataset, wrote `docs/RESEARCH.md`, and implemented the app. Runtime Groq, when available, may call search, menu, cart, preview, track, and cancel. It does not get descriptions. It cannot place. Follow-ups `better option`, summarize, and best option go to the planner even if Groq is on.
 
-What was checked here: live health `groq: false`, `map: true`, 120 restaurants, 3000 dishes; demo login; eval token; eight MCP tools; spicy chat stored `D2114`; better option stayed inside the earlier limits; live ETA question called only `view_cart` and left `D2114` unchanged. No Groq eval was run.
+What was checked here: live health `groq: false`, `map: true`, 120 restaurants, 3000 dishes; demo login; eval token; eight MCP tools; spicy chat stored `D2114`; better option stored `D1815` inside the earlier limits; profile-conflict and non-veg refusals left the cart unchanged; Mumbai non-veg fish-allergy stored `D1677` Mutton Biryani ₹184; live ETA question called only `view_cart` and left `D1815` unchanged. No Groq eval was run. `npm run eval` was not re-run in this pass.
 
 ## Live demo script
 
@@ -139,12 +145,13 @@ Use `https://twiggy-genie-chi-seven.vercel.app`.
 1. Open the site. Entrance and login are on the first screen.
 2. Sign in with `demo@twiggy.local` / `twiggy-demo`. Skip animation if needed.
 3. Ask: `order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian`.
-4. Confirm the cart is veg, spicy, no peanut, quantity 1, total ≤ ₹300, scored ETA ≤ 30. A leftover demo cart is replaced, not stacked. The live isolated run stored `D2114` Mysore Masala Dosa, ₹272, scored ETA 20. Show map proof beside that number: kitchen minutes, road km, road minutes, expected delivery, scored ETA, both pins, and the OpenStreetMap link.
-5. Ask: `better option`. Confirm the new dish is still spicy, veg, no peanut, under ₹300, ETA ≤ 30, quantity 1.
-6. Ask: `summarize and tell the best option`. Quantity must stay 1.
-7. Ask `how long will this delivery take?`. The live cart should stay on the same dish, quantity, total, and scored ETA, and the reply should include kitchen minutes, road km, road minutes, expected delivery, and scored ETA.
-8. Press **Yes**, or type `yes`.
-9. Show tracking on the table. A live retest placed one order, then the same order moved from `PLACED` to `PREPARING` and later `DELIVERED`.
+4. Confirm the dish card is veg, spicy, no peanut, quantity 1, total ≤ ₹300, scored ETA ≤ 30. A leftover demo cart is replaced, not stacked. The live isolated run stored `D2114` Mysore Masala Dosa (Regular), ₹272, scored ETA 20. Show map proof on that dish card: kitchen 12 min, road 3.79 km, road 8 min, expected delivery 20 min, scored ETA 20 min, both pins, and the OpenStreetMap link. The chat reply stayed two short sentences.
+5. Ask: `better option`. Confirm the new dish is still spicy, veg, no peanut, under ₹300, ETA ≤ 30, quantity 1. The live run stored `D1815` Kadai Paneer (Regular), ₹272, scored ETA 25.
+6. Ask: `summarize`. Quantity must stay 1.
+7. Ask `how long will this delivery take?`. The live cart should stay on the same dish, quantity, total, and scored ETA, and the dish card should still hold map proof. The live reply was `1× Kadai Paneer (Regular) from Tadka Cafe 73, ₹272, scored ETA 25 min. Proof is on the dish card.`
+8. Optional refusal: ask `help me with a lunch in mumbai under 300...i am non vegetarian but am allergic to fish`. The table should refuse and leave the cart unchanged.
+9. Press **Yes**, or type `yes`.
+10. Show tracking on the table. A live retest after chat `yes` showed `ord_dc6a8e0c542c07cd4bba4e85` as `PLACED`, with the Mysore Masala Dosa dish card and map proof.
 
 ## MCP demo script
 
@@ -162,18 +169,20 @@ curl -sS -X POST "$TWIGGY_URL/mcp" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-Then `get_menu` `R001`, `add_to_cart` `D0001`, `preview_order`, `place_order` with that `confirmation_id`. Show that `D0010` fails for the peanut token, and `D0301` fails because `R013` is closed. MCP answers as SSE `data:` lines, not a bare JSON object.
+Then `get_menu` `R001`, `add_to_cart` `D0001`, `view_cart`, `preview_order`, `place_order` with that `confirmation_id`, `track_order`, and `cancel_order`. A live demo-profile run on 2026-12-26 stored `D0001` at ₹343, placed, tracked `PLACED`, and cancelled. Show that `D0010` fails for the peanut token, and `D0301` fails because `R013` is closed. MCP answers as SSE `data:` lines, not a bare JSON object.
 
 Eval curl is the token request above. Judge with `GET /api/cart` and `GET /api/orders`, not the chat sentence.
 
 ## Known limits
 
 - Live URL: `https://twiggy-genie-chi-seven.vercel.app`.
-- Groq numbers were not measured. Live health reports `groq: false`, so live Genie uses the planner. Planner eval cost is $0 because no model ran.
-- A live re-check on 2026-12-26 showed `how long will this delivery take?` leaving the spicy cart unchanged.
+- Groq numbers were not measured. Live health reports `groq: false`, so live Genie uses the planner. Planner eval cost is $0 because no model ran. `npm run eval` was not re-run in this pass.
+- A live re-check on 2026-12-26 showed `how long will this delivery take?` leaving the cart unchanged, with map proof still on the dish card.
+- Immediately after **Yes**, the live table kept the previous order ticket. Reload showed the new order.
+- A live Mumbai non-veg cart kept scored ETA 33 after the road lookup was unavailable.
 - GitHub homepage is still empty. The available GitHub token returned 403 when asked to set it. The live URL is in this README.
 - Intent 1’s `expect` block has no ETA flag. The 30-minute limit is a planner check, not an eval `expect`.
 - G2 not done. G3 partial. Bonus not started.
 - Seed and migrate read `data/*.json` and `migrations/*.sql` from disk. The current live health already shows 120 restaurants and 3000 dishes, so those files are present on the host.
 - Spice, budget, and ETA are planner filters. `assertOrderable` still blocks diet, allergens, closed kitchens, and client prices.
-- Screenshots in `docs/images` are from the live host. The cart and tracking cards show road km and road minutes beside the scored ETA.
+- Screenshots in `docs/images` are from the live host. The dish card and tracking card show road km and road minutes beside the scored ETA.

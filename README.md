@@ -25,49 +25,57 @@ A live probe on 2026-12-26 against that host returned:
 
 The live host currently reports `groq: false`, so live Genie uses the deterministic planner. The same probe listed the eight MCP tools and returned a token from `POST /api/eval/token`. `map: true` means the host reports a usable map key. Health does not call the map API.
 
-## Dining room, table, cart proof, and tracking
+A live MCP run on the demo profile (`Bengaluru`, vegetarian, peanut allergy, budget `400`) called all eight tools: `search_restaurants` returned 18 Bengaluru kitchens, `get_menu` `R001` returned 25 dishes, `add_to_cart` stored `D0001` Mysore Masala Dosa at the server price ₹343, `view_cart` kept that cart, `preview_order` issued a `cfm_` id, `place_order` created `ord_05f28af61dd14215e032f27f` as `PLACED`, `track_order` returned `PLACED`, and `cancel_order` returned `CANCELLED`.
 
-These screenshots are from the live host `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-26. The dining room is cream, charcoal, and brass. Live health reported `map: true`. After the spicy request, the cart and tracking cards showed road `3.79` km and `8` min beside scored ETA `20`.
+## Dining room, table, dish card, refusal, and tracking
+
+These screenshots are from the live host `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-26, captured with headless Chrome. The dining room is cream, charcoal, and brass. Live health reported `map: true`. After the spicy request, the dish card showed road `3.79` km and `8` min beside scored ETA `20`. Chat replies stayed short. Map proof sat on the dish card.
 
 ![Cream, charcoal, and brass entrance with login still available](docs/images/entrance.png)
 
-![Order table with Genie chat and an empty cart](docs/images/table.png)
+![New table with Genie chat, table figure, and an empty cart](docs/images/table.png)
 
-![Cart proof beside the scored ETA](docs/images/cart-proof.png)
+![Dish card and preview with map proof beside the scored ETA](docs/images/dish-card.png)
 
-![Tracking after Yes, with map proof](docs/images/tracking.png)
+![Profile-conflict refusal that left the spicy cart unchanged](docs/images/refusal.png)
+
+![Tracking after Yes, with the dish card and map proof](docs/images/tracking.png)
 
 ## 60-second try path
 
 1. Open `https://twiggy-genie-chi-seven.vercel.app`. The dusk entrance and login card are on the first screen.
 2. Sign in with `demo@twiggy.local` / `twiggy-demo`, then swipe up, press **Enter Twiggy**, or **Skip animation**.
 3. Ask Genie for a dish, or use Menu fallback.
-4. Check the cart preview: price, allergens, scored ETA, map proof, and total.
+4. Check the dish card: price, allergens, scored ETA, map proof, and total.
 5. Press **Yes**, or type a plain `yes`. The order is placed only after that confirmation.
-6. Tracking appears after Yes.
+6. Tracking appears after Yes, with the new order id and the dish card.
 
 ## Submission checklist
 
 Run these checks on `https://twiggy-genie-chi-seven.vercel.app`. Mark each one only after it is observed on that live host.
 
 1. [x] Entrance page opens at `https://twiggy-genie-chi-seven.vercel.app`. Observed 2026-12-26: cream, charcoal, and brass dining-room entrance with the login card.
-2. [x] Demo login works: `demo@twiggy.local` / `twiggy-demo`. Observed on the live API and on the live mobile website.
-3. [x] The spicy vegetarian request returns a spicy dish. Use: `order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian`. Live run stored Mysore Masala Dosa, ₹272, scored ETA 20. Chat model was `deterministic-planner`.
-4. [x] `better option` stays spicy, vegetarian, no peanut, under ₹300, and ETA ≤ 30. Live run stored Pani Puri, ₹92, scored ETA 23.
-5. [x] `summarize and tell the best option` does not increase quantity. Live cart stayed quantity 1.
-6. [x] The chat reply is short. Live spicy reply named the dish, price, scored ETA, kitchen time, road proof, and asked for yes.
-7. [x] `GET /api/me` and `GET /api/cart` succeed after login.
-8. [x] Preview appears, and `yes` places the order. Live `yes` placed one order.
-9. [x] Tracking appears after Yes. The live order was `PLACED`, later `PREPARING`, and later `DELIVERED`.
+2. [x] Demo login works: `demo@twiggy.local` / `twiggy-demo`. Observed on the live API and on the live website.
+3. [x] The spicy vegetarian request returns a spicy dish. Use: `order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian`. Live run stored `D2114` Mysore Masala Dosa (Regular) from Sweet Corner 85, ₹272, scored ETA 20. Chat model was `deterministic-planner`. API reply: `Mysore Masala Dosa (Regular) from Sweet Corner 85, ₹272, vegetarian, no peanuts, spicy. Total ₹272, scored ETA 20 min; Reply yes to place.`
+4. [x] `better option` stays spicy, vegetarian, no peanut, under ₹300, and ETA ≤ 30. Live run after `spicy vegetarian under 300 and 30 minutes` stored `D1815` Kadai Paneer (Regular) from Tadka Cafe 73, ₹272, scored ETA 25, quantity 1.
+5. [x] `summarize` does not increase quantity. Live cart stayed `D1815`, quantity 1, ₹272, scored ETA 25.
+6. [x] The chat reply is two short sentences. Map proof lives on the dish card. Live spicy dish card showed kitchen 12 min, road 3.79 km, road 8 min, expected delivery 20 min, scored ETA 20 min.
+7. [x] `GET /api/me` and `GET /api/cart` succeed after login. Demo profile was Bengaluru, vegetarian, peanut allergy, budget 400.
+8. [x] Preview appears, and **Yes** places the order. Live **Yes** placed `ord_a21f4ce07ac6f76671b16df0` for Mysore Masala Dosa (Regular), ₹272.
+9. [x] Tracking after Yes shows the new ticket. Live re-check after the tracking refresh: chat `yes` placed `ord_dc6a8e0c542c07cd4bba4e85` as `PLACED`, the cart emptied, and the table showed that same order with the dish card and map proof.
 10. [x] `POST /api/eval/token` works.
-11. [x] `POST /mcp` lists the 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-12. [x] Mobile layout has no overlap on the live entrance and table at 390×844.
-13. [x] `npm test` passes on the local checkout. Latest local run: 60/60.
+11. [x] `POST /mcp` lists and runs the 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+12. [x] Mobile layout at 390×844. Live re-check: cook figure visible, chat greeting readable, Send 44px and above the cart bar, no horizontal overflow.
+13. [x] `npm test` passes on the local checkout. Latest local run: 66/66. `npm run lint` and `npm run build` also passed.
 14. [ ] `npm run eval` was not re-run in this pass. The last recorded planner run in `docs/eval-results.json` is 45/45. Groq numbers are not recorded. Live health reports `groq: false`.
 
-Live checks 1–12 were observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-26.
+Live checks above were observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-26.
 
-Live re-check after the ETA fix: the spicy cart stored `D2114`, quantity 1, ₹272, scored ETA 20. Asking `how long will this delivery take?` called only `view_cart`, left that cart unchanged, and replied with kitchen 12 min, road 3.79 km, road 8 min, expected delivery 20 min, and scored ETA 20 min. `yes` then placed one order.
+Live refusal checks on the demo profile: after the spicy cart held `D2114`, `help me with a lunch in mumbai under 300...i am non vegetarian but am allergic to fish` called no tools, left `D2114` quantity 1 ₹272 in the cart, and replied `Your saved profile is Bengaluru, vegetarian, peanut allergy, budget ₹400. You asked for Mumbai, non-veg, fish allergy, under ₹300, lunch; Ask for a vegetarian dish or change your profile?` `i want anon veg food` and `i want a non veg food` used the same refusal and left that cart unchanged.
+
+A Mumbai non-veg fish-allergy budget 300 profile asked for lunch under 300 and stored `D1677` Mutton Biryani from Masala Cafe 68, ₹184, non-veg, no fish, scored ETA 33. The reply matched the cart: `Mutton Biryani from Masala Cafe 68, ₹184, non-veg, no fish, spicy. Total ₹184, scored ETA 33 min; Reply yes to place.` That cart's road lookup was unavailable, so the dish card kept scored ETA 33.
+
+Live ETA re-check: after the spicy flow, `how long will this delivery take?` called only `view_cart`, left `D1815` quantity 1 ₹272 scored ETA 25 unchanged, kept map proof on the cart (road 5.86 km, road 9 min, expected delivery 19 min, scored ETA 25), and replied `1× Kadai Paneer (Regular) from Tadka Cafe 73, ₹272, scored ETA 25 min. Proof is on the dish card.`
 
 ### Curl: demo login, `/api/me`, and `/api/cart`
 
@@ -196,7 +204,7 @@ Genie does not call the public URL. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Eval results
 
-These numbers were measured on 2026-12-26 from `docs/eval-results.json`. They were not re-run in this pass.
+These numbers were measured on 2026-12-26 from `docs/eval-results.json`. They were not re-run in this pass. Live chat probes on the same date are recorded above and are not a substitute for that eval.
 
 Date: 2026-12-26T06:59:01.724Z  
 Commit recorded in the eval file: `0002c0a` plus the leftover-cart replacement fix  
@@ -283,7 +291,7 @@ eta_minutes    = prep_minutes + travel_minutes
 
 A farther user pin still increases that scored ETA. City default pins stay Bengaluru 12.96801,77.58710; Mumbai 19.05897,72.87822; Delhi 28.62248,77.21457; Hyderabad 17.38923,78.48036; Chennai 13.06893,80.27467; Pune 18.51159,73.87447.
 
-Cart, preview, tracking, and Genie's reply also show a server-side road proof beside that scored number. The server reads `ORS_API_KEY` from the environment and calls `POST https://api.heigit.org/openrouteservice/v2/directions/driving-car` with the key in the `Authorization` header. The route runs from the restaurant lat/lng to the user pin, or the city default pin. The proof returns restaurant id, both pins, `road_km`, `road_minutes`, `prep_minutes`, `scored_eta_minutes`, and an OpenStreetMap directions link.
+Cart, preview, tracking, and the dish card show a server-side road proof beside that scored number. Genie's chat reply stays short and points at that dish card. The server reads `ORS_API_KEY` from the environment and calls `POST https://api.heigit.org/openrouteservice/v2/directions/driving-car` with the key in the `Authorization` header. The route runs from the restaurant lat/lng to the user pin, or the city default pin. The proof returns restaurant id, both pins, `road_km`, `road_minutes`, `prep_minutes`, `scored_eta_minutes`, and an OpenStreetMap directions link.
 
 When the road lookup succeeds, expected delivery time is kitchen/prep time plus road minutes. The `eta_minutes` field stays the scored formula above, so a judge can see both numbers. Road time comes from OpenRouteService on OpenStreetMap roads. It is not live traffic.
 
@@ -311,7 +319,7 @@ You can also sign up with your own email.
 | M6 Evals | Done. 40 intents plus 5 multi-turn cases, judged from stored cart and orders. |
 | G1 Streaming and tool trace | Done. `/api/chat` streams text and tool receipts. |
 | G2 Preference memory | Not done. Genie does not offer “your usual?”. |
-| G3 Tracking in chat | Partial. Tracking is on the table after Yes. Status is not pushed into the chat stream. |
+| G3 Tracking in chat | Partial. Tracking is on the table after Yes. Status is not pushed into the chat stream. A live re-check on 2026-12-26 found the table still showing the previous ticket immediately after Yes, until reload. |
 | Bonus | Not started. No voice, Hinglish, group link, or weather suggestions. |
 
 ## AI usage log
