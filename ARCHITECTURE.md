@@ -29,9 +29,11 @@ The live host is `https://twiggy-genie-chi-seven.vercel.app`. MCP is `POST /mcp`
 | `carts`, `cart_items` | One restaurant per user cart; quantities only, prices come from dishes |
 | `confirmations` | Confirmation id, user, cart hash, profile hash, expiry, used time |
 | `orders`, `order_items` | Placed orders and line items with server prices |
-| `genie_sessions` | Pending confirmation id and whether Genie is waiting for yes |
+| `genie_sessions` | Pending confirmation id, saved request limits, and whether Genie is waiting for yes |
 
 Local development uses PGlite in `.pglite/` when `DATABASE_URL` is unset. A published host must have Postgres.
+
+`profileHash` includes diet, allergens, city, pin, and budget, so a budget change expires an unused confirmation id.
 
 ## ETA formula
 
@@ -61,21 +63,30 @@ A model can say “placed” without an order existing. The confirmation id is c
 
 Genie asks one clarifying question when the request is vague (`something nice`), when `make it two` has an empty cart, or when a restaurant name is not an exact or substring match. It acts when the text names a dish, cuisine, budget, spice, or ETA and the profile already has city, diet, and allergens. After a cart exists, it previews and waits. `yes, but make it two` edits quantity and previews again. It does not place.
 
+A request that conflicts with the saved profile is refused. The cart stays unchanged.
+
 ## Guardrail placement
 
-`assertOrderable` runs on add, preview, and place for REST, MCP, and Genie.
+`assertOrderable` and `assertWithinBudget` run on add, preview, and place for REST, MCP, and Genie.
 
 - Diet and allergens
+- Saved budget
 - Closed restaurants
 - Server prices
 - One restaurant per cart
 - High-value re-ask above ₹2000
 
-Restaurant descriptions are sanitized before REST returns them and omitted from MCP and the model.
+Restaurant descriptions are sanitized before REST returns them and omitted from MCP and the model. Spice House 7 is exact or substring name search only. There is no Spice House 7, and the search does not become `R007`.
 
-## 3D fallback
+## Ordering UI
 
-The dining room loads after first paint. Skip animation, `prefers-reduced-motion`, and a missing WebGL context all land on the same ordering UI. A still of the restaurant stays up if 3D cannot start. Login, chat, cart, preview, and Yes do not depend on the camera.
+The live website is a cream ordering app: login, home, menu, Genie, cart, preview, order placed, and tracking. Login is required before ordering. Closed restaurants stay visible and cannot be added. Phone and desktop layouts keep tap targets at least 44px. `prefers-reduced-motion` turns off animation.
+
+An earlier 3D dining-room canvas remains in `src/components/restaurant/canvas.tsx` and is not mounted by the current ordering screens. Login, chat, cart, preview, and Yes do not depend on it.
+
+## Order history
+
+`GET /api/orders` returns the signed-in user's orders, newest first, with items and map proof. The list loads items, prep minutes, and restaurants in batches, then resolves road proof with the shared route cache. Status questions in Genie read only the latest order.
 
 ## Trade-offs
 
@@ -84,9 +95,12 @@ The dining room loads after first paint. Skip animation, `prefers-reduced-motion
 - The deterministic planner makes evals repeatable without a model key. It is not a measure of Groq tool-calling quality.
 - Average tool calls are high because the planner opens several menus while ranking dishes.
 - Descriptions stay in the catalogue for fidelity and are withheld from the model.
+- Saved budget is enforced in code. A request-text budget remains a planner check.
 
-## One eval failure and the fix
+## Eval and one failure
+
+The recorded run in `docs/eval-results.json` is 46/46 with 0 constraint violations, average 4.11 tool calls, average latency 4940.0 ms, and cost $0. Those figures are from 2026-12-26, commit `545ea1d`, model `deterministic-planner`. Groq numbers were not measured. Live health reports `groq: false`.
 
 Before `fc24abf`, `better option` dropped the original spicy, budget, diet, allergen, and ETA limits. The fix saves those constraints and merges them on follow-up.
 
-The recorded run in `docs/eval-results.json` is 45/45 with 0 constraint violations, average 3.91 tool calls, average latency 4505.2 ms, and cost $0. Those figures are from 2026-12-26, commit `0002c0a` plus the leftover-cart replacement fix, model `deterministic-planner`. Groq numbers were not measured because `GROQ_API_KEY` was unset. Git does not contain a 44/45 eval artifact. Details: [docs/EVAL.md](docs/EVAL.md).
+Before `545ea1d`, listing orders fetched map proof one order at a time. A demo user with 38 orders made `GET /api/orders` take 24.7 seconds, and tracking stayed on the refresh line. The batched list returned in 2.58 seconds on the same live host. Details: [docs/EVAL.md](docs/EVAL.md).
