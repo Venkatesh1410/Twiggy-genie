@@ -853,6 +853,17 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.equal((await commerce.listOrders(user)).length, 0);
   });
 
+  test("a pending yes is not replaced by a hungry suggestion", async () => {
+    const { user } = await freshUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
+    const first = await genie.runGenieTurn({ user, message: "masala dosa" });
+    assert.ok(first.confirmation_id);
+    const hungry = await genie.runGenieTurn({ user, message: "I'm hungry" });
+    assert.equal(hungry.placed, false);
+    assert.equal(hungry.confirmation_id, first.confirmation_id);
+    const cart = await commerce.getCart(user);
+    assert.ok(cart.items.length > 0);
+  });
+
   test("a Hinglish dessert request stays under the stated rupee limit", async () => {
     const { user } = await freshUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 400 });
     const turn = await genie.runGenieTurn({ user, message: "kuch meetha 150 ke andar" });

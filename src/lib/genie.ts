@@ -27,6 +27,7 @@ import {
   runDeterministicPlanner,
 } from "./genie-planner";
 import { loadGenieSession, saveGenieSession, type GenieSession } from "./genie-session";
+import { looksHinglish } from "./hinglish";
 import { GenieMcpSession } from "./genie-tools";
 import {
   basketLine,
@@ -131,15 +132,21 @@ export async function runGenieTurn(input: {
       const conflict = profileConflict(parseRequest(input.message, input.user), input.user);
       text = conflict.conflict ? conflict.reply : "";
       // Saved profile wins. Do not search, add, remove, or preview.
-    } else if (session.awaiting && isAmbiguousAck(input.message)) {
+    } else if (
+      session.awaiting &&
+      (isAmbiguousAck(input.message) || isSuggestionRequest(normalizeMessage(input.message)))
+    ) {
       const viewed = await emitTool(mcp, countingEmit, "view_cart", {});
       const live = viewed.cart ?? cart;
       text = pendingConfirmationReply(live, input.user, session.preview, session.awaiting);
-      // okay is not a new order and is not a plain yes. Keep the pending cart and confirmation.
+      // okay and a hungry aside are not a new order and are not a plain yes.
     } else if (catalogueMiss) {
       text = catalogueMiss;
       // Missing catalogue dishes or restaurants do not change the cart.
-    } else if (isUsualRequest(normalizeMessage(input.message)) || isSuggestionRequest(normalizeMessage(input.message))) {
+    } else if (
+      !session.awaiting &&
+      (isUsualRequest(normalizeMessage(input.message)) || isSuggestionRequest(normalizeMessage(input.message)))
+    ) {
       if (isUsualRequest(normalizeMessage(input.message))) {
         const filled = await fillRememberedBasket({
           user: input.user,
@@ -184,7 +191,7 @@ export async function runGenieTurn(input: {
         session.preview = planned.preview;
         session.confirmation_id = planned.confirmation_id;
         session.awaiting = planned.awaiting;
-      } else if (llmEnabled()) {
+      } else if (llmEnabled() && !looksHinglish(input.message)) {
         const llm = await runSafeLlm(input.user, session, input.message, mcp, countingEmit, true);
         text = llm.text;
         model = llm.model;
@@ -233,7 +240,7 @@ export async function runGenieTurn(input: {
         session.awaiting = null;
         session.confirmation_id = null;
         session.preview = null;
-      } else if (llmEnabled()) {
+      } else if (llmEnabled() && !looksHinglish(input.message)) {
         for (const item of cart.items) {
           await mcp.call("remove_from_cart", { dish_id: item.dish_id });
         }

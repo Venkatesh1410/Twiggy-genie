@@ -1,3 +1,7 @@
+export function looksHinglish(text: string): boolean {
+  return /\b(kuch|meetha|ke andar|kar do|mujhe|chahiye|haan|nahi|theek hai)\b/i.test(text);
+}
+
 export function expandHinglish(text: string): string {
   let value = text;
   value = value.replace(/\bkuch meetha(?: khana)?(?: hai)?\b/gi, "dessert");
