@@ -71,6 +71,22 @@ export type CartItemView = {
   prep_minutes: number;
 };
 
+export type MapPin = { lat: number; lng: number };
+
+export type MapProof = {
+  restaurant_id: string;
+  restaurant_pin: MapPin;
+  user_pin: MapPin;
+  road_km: number | null;
+  road_minutes: number | null;
+  prep_minutes: number;
+  scored_eta_minutes: number;
+  expected_delivery_minutes: number;
+  osm_proof_url: string | null;
+  road_lookup_available: boolean;
+  road_source: string;
+};
+
 export type CartView = {
   restaurant_id: string | null;
   restaurant_name: string | null;
@@ -79,6 +95,7 @@ export type CartView = {
   subtotal: number;
   total: number;
   eta_minutes: number | null;
+  map_proof: MapProof | null;
 };
 
 export type OrderItemView = {
@@ -106,4 +123,5 @@ export type OrderView = {
   lng: number | null;
   placed_at: string;
   cancelled_at: string | null;
+  map_proof: MapProof | null;
 };

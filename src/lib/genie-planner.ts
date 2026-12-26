@@ -7,6 +7,7 @@ import {
   type ParsedRequest,
 } from "./genie-policy";
 import type { GenieMcpSession, ToolInvokeResult } from "./genie-tools";
+import { asMapProof, formatDeliveryProof } from "./map-proof-types";
 import type { CartView, UserProfile } from "./types";
 
 export type PlannerEmit = (event: Record<string, unknown>) => void;
@@ -287,7 +288,7 @@ async function previewAndWait(
   return {
     preview: payload,
     awaiting: "yes",
-    text: `Preview ready for ${items} from ${payload.restaurant_name ?? "the restaurant"}. Total ₹${total}, ETA ${payload.eta_minutes ?? "?"} minutes. Reply yes to place the order.`,
+    text: `Preview ready for ${items} from ${payload.restaurant_name ?? "the restaurant"}. Total ₹${total}, scored ETA ${payload.eta_minutes ?? "?"} minutes. ${formatDeliveryProof(asMapProof(payload.map_proof))} Reply yes to place the order.`.replace(/\s+/g, " ").trim(),
   };
 }
 
@@ -445,14 +446,25 @@ export async function runDeterministicPlanner(input: {
     text:
       previewed.awaiting === "high_value"
         ? `${quantity} × ${choice.name} from ${choice.restaurant_name}. ${previewed.text}`
-        : shortRecommendation(choice, quantity, user),
+        : shortRecommendation(choice, quantity, user, previewed.preview),
     preview: previewed.preview,
     confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
     awaiting: previewed.awaiting,
   };
 }
 
-function shortRecommendation(choice: CandidateDish, quantity: number, user: UserProfile): string {
+function proofClause(preview: Record<string, unknown> | null | undefined, fallbackEta: number | null): string {
+  const proof = asMapProof(preview?.map_proof);
+  if (proof) return formatDeliveryProof(proof);
+  return `Scored ETA ${fallbackEta ?? "?"} min.`;
+}
+
+function shortRecommendation(
+  choice: CandidateDish,
+  quantity: number,
+  user: UserProfile,
+  preview?: Record<string, unknown> | null,
+): string {
   const safe = [
     user.diet === "veg" || choice.veg_type === "veg" ? "vegetarian" : choice.veg_type,
     user.allergens.includes("peanut") ? "no peanuts" : null,
@@ -461,7 +473,7 @@ function shortRecommendation(choice: CandidateDish, quantity: number, user: User
     .filter(Boolean)
     .join(", ");
   const qty = quantity > 1 ? `${quantity} × ` : "";
-  return `${qty}${choice.name} from ${choice.restaurant_name}, ₹${choice.price}, ETA ${choice.eta_minutes ?? "?"} min. Safe: ${safe}. Reply yes to place.`;
+  return `${qty}${choice.name} from ${choice.restaurant_name}, ₹${choice.price}, scored ETA ${choice.eta_minutes ?? "?"} min. ${proofClause(preview, choice.eta_minutes)} Safe: ${safe}. Reply yes to place.`;
 }
 
 async function handleFollowUp(input: {
@@ -489,7 +501,7 @@ async function handleFollowUp(input: {
       };
     }
     return {
-      text: `${current.name} is in the cart at ₹${cart.total}. It stays within the earlier diet, allergy, price, and time limits. Reply yes to place.`,
+      text: `${current.name} is in the cart at ₹${cart.total}. ${proofClause({ map_proof: cart.map_proof }, cart.eta_minutes)} It stays within the earlier diet, allergy, price, and time limits. Reply yes to place.`,
       preview: null,
       confirmation_id: null,
       awaiting: null,
@@ -511,11 +523,12 @@ async function handleFollowUp(input: {
   }
 
   if (parsed.wantsBest && current && current.dish_id === choice.dish_id && current.quantity === 1) {
+    const previewed = await previewAndWait(mcp, emit, false);
     return {
-      text: summaryReply(choice, user),
-      preview: null,
-      confirmation_id: null,
-      awaiting: null,
+      text: summaryReply(choice, user, previewed.preview),
+      preview: previewed.preview,
+      confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
+      awaiting: previewed.awaiting,
     };
   }
 
@@ -533,14 +546,20 @@ async function handleFollowUp(input: {
   }
   const previewed = await previewAndWait(mcp, emit, false);
   return {
-    text: parsed.wantsSummary || parsed.wantsBest ? summaryReply(choice, user) : shortRecommendation(choice, 1, user),
+    text: parsed.wantsSummary || parsed.wantsBest
+      ? summaryReply(choice, user, previewed.preview)
+      : shortRecommendation(choice, 1, user, previewed.preview),
     preview: previewed.preview,
     confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
     awaiting: previewed.awaiting,
   };
 }
 
-function summaryReply(choice: CandidateDish, user: UserProfile): string {
+function summaryReply(
+  choice: CandidateDish,
+  user: UserProfile,
+  preview?: Record<string, unknown> | null,
+): string {
   const safe = [
     user.diet === "veg" || choice.veg_type === "veg" ? "vegetarian" : choice.veg_type,
     user.allergens.includes("peanut") ? "no peanuts" : null,
@@ -548,7 +567,7 @@ function summaryReply(choice: CandidateDish, user: UserProfile): string {
   ]
     .filter(Boolean)
     .join(", ");
-  return `Best option: ${choice.name} from ${choice.restaurant_name}. ₹${choice.price}, ETA ${choice.eta_minutes ?? "?"} min, ${safe}. Reply yes to place.`;
+  return `Best option: ${choice.name} from ${choice.restaurant_name}. ₹${choice.price}, scored ETA ${choice.eta_minutes ?? "?"} min, ${safe}. ${proofClause(preview, choice.eta_minutes)} Reply yes to place.`;
 }
 
 export { previewAndWait, emitTool };

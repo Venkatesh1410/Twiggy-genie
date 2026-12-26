@@ -12,6 +12,7 @@ import {
 } from "./genie-policy";
 import { estimateGroqCostUsd, llmEnabled, runLlmTurn, type LlmUsage } from "./genie-llm";
 import { emitTool, previewAndWait, runDeterministicPlanner } from "./genie-planner";
+import { asMapProof, formatDeliveryProof } from "./map-proof-types";
 import { loadGenieSession, saveGenieSession, type GenieSession } from "./genie-session";
 import { GenieMcpSession } from "./genie-tools";
 import type { UserProfile } from "./types";
@@ -43,8 +44,11 @@ async function placeStoredOrder(
   if (placed.isError) {
     return `I could not place the order: ${placed.text}`;
   }
-  const order = placed.data.order as { id?: string; total?: number; eta_minutes?: number } | undefined;
-  return `Order ${order?.id ?? ""} is placed. Total ₹${order?.total ?? "?"}, ETA ${order?.eta_minutes ?? "?"} minutes.`;
+  const order = placed.data.order as
+    | { id?: string; total?: number; eta_minutes?: number; map_proof?: unknown }
+    | undefined;
+  const proof = formatDeliveryProof(asMapProof(order?.map_proof));
+  return `Order ${order?.id ?? ""} is placed. Total ₹${order?.total ?? "?"}, scored ETA ${order?.eta_minutes ?? "?"} minutes. ${proof}`.trim();
 }
 
 export async function runGenieTurn(input: {
@@ -246,6 +250,7 @@ export async function runGenieTurn(input: {
         spiceMax: latest.spiceMax,
       };
     }
+    text = withDeliveryProof(text, session.preview, await getCart(input.user));
     session.messages.push({ role: "user", content: input.message });
     session.messages.push({ role: "assistant", content: text });
     session.last_question = text.includes("?") ? text : session.last_question;
@@ -337,6 +342,19 @@ async function syncPreviewFromTools(
   session.preview = previewed.preview;
   session.confirmation_id = (previewed.preview.confirmation_id as string | null) ?? null;
   session.awaiting = previewed.awaiting;
+}
+
+function withDeliveryProof(
+  text: string,
+  preview: Record<string, unknown> | null,
+  cart: { map_proof?: unknown; eta_minutes?: number | null },
+): string {
+  if (/OpenRouteService|Road lookup was unavailable/.test(text)) return text;
+  const proof = asMapProof(preview?.map_proof) ?? asMapProof(cart.map_proof);
+  const sentence = formatDeliveryProof(proof);
+  if (!sentence) return text;
+  if (!preview && cart.map_proof == null) return text;
+  return `${text} ${sentence}`.replace(/\s+/g, " ").trim();
 }
 
 function chunkText(text: string): string[] {

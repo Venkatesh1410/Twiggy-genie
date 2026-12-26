@@ -41,6 +41,7 @@ yarn-error.log*
 .pglite-test/
 .pglite-mcp-test/
 .pglite-genie-test/
+.pglite-map-test/
 *.pem
 *.key
 

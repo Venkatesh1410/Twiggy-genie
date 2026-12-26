@@ -242,6 +242,7 @@ Copy `.env.example`. Values stay empty in git.
 ```bash
 DATABASE_URL=
 GROQ_API_KEY=
+ORS_API_KEY=
 GROQ_MODEL=openai/gpt-oss-120b
 TOKEN_TTL_HOURS=168
 CONFIRMATION_TTL_MINUTES=10
@@ -249,6 +250,25 @@ SIMULATOR_STEP_MS=20000
 ```
 
 If `DATABASE_URL` is unset, local runs use PGlite. If `GROQ_API_KEY` is unset, Genie uses the deterministic planner and still calls the same tools.
+
+## Delivery time and map proof
+
+Search, cart, preview, evals, and the 30-minute check keep the scored ETA:
+
+```
+travel_minutes = max(8, round(haversine_km / 22 * 60))
+eta_minutes    = prep_minutes + travel_minutes
+```
+
+A farther user pin still increases that scored ETA. City default pins stay Bengaluru 12.96801,77.58710; Mumbai 19.05897,72.87822; Delhi 28.62248,77.21457; Hyderabad 17.38923,78.48036; Chennai 13.06893,80.27467; Pune 18.51159,73.87447.
+
+Cart, preview, tracking, and Genie's reply also show a server-side road proof. The server reads `ORS_API_KEY` from the environment and calls `POST https://api.heigit.org/openrouteservice/v2/directions/driving-car` with the key in the `Authorization` header. The route runs from the restaurant lat/lng to the user pin, or the city default pin. The proof returns restaurant id, both pins, `road_km`, `road_minutes`, `prep_minutes`, `scored_eta_minutes`, and an OpenStreetMap directions link.
+
+When the road lookup succeeds, expected delivery time is kitchen/prep time plus road minutes. The `eta_minutes` field stays the scored formula above, so a judge can see both numbers. Road time comes from OpenRouteService on OpenStreetMap roads. It is not live traffic.
+
+Each route is cached by restaurant id and the two pins rounded to 5 decimal places, so one order does not spend many map calls. `GET /api/health` reports `map: true` when a usable `ORS_API_KEY` is present and does not call the map API.
+
+If `ORS_API_KEY` is missing or the map call fails, the scored ETA stays in place and the reply says the road lookup was unavailable.
 
 Test login:
 

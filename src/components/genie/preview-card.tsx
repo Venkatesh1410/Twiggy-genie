@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DeliveryProof } from "@/components/genie/delivery-proof";
 import { AllergenChips, Rupee, VegMark } from "@/components/genie/dish-meta";
 import type { PreviewState } from "@/components/genie/types";
 
@@ -61,8 +62,9 @@ export function PreviewCard({
           <span>
             Total <strong className="font-heading text-2xl"><Rupee value={preview.total} /></strong>
           </span>
-          {typeof preview.eta === "number" ? <span>ETA {preview.eta} min</span> : null}
+          {typeof preview.eta === "number" ? <span>Scored ETA {preview.eta} min</span> : null}
         </p>
+        <DeliveryProof proof={preview.map_proof} />
         {preview.high_value ? (
           <label className="flex items-start gap-2 text-sm">
             <input

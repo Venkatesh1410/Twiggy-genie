@@ -2,6 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { DeliveryProof } from "@/components/genie/delivery-proof";
 import { AllergenChips, Rupee, VegMark } from "@/components/genie/dish-meta";
 import type { CartItem, CartState } from "@/components/genie/types";
 
@@ -123,8 +124,10 @@ export function CartPanel({
         </div>
         {stale ? (
           <p className="text-sm text-muted-foreground">ETA hidden while the cart is stale.</p>
+        ) : cart.map_proof ? (
+          <DeliveryProof proof={cart.map_proof} />
         ) : typeof cart.eta === "number" ? (
-          <p className="text-sm">ETA {cart.eta} min</p>
+          <p className="text-sm">Scored ETA {cart.eta} min</p>
         ) : (
           <p className="text-sm text-muted-foreground">ETA appears after preview.</p>
         )}

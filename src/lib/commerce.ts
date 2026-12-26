@@ -10,6 +10,7 @@ import {
 import { AppError } from "./errors";
 import { etaMinutes, resolveUserPin, restaurantEtaMinutes } from "./eta";
 import { assertOrderable } from "./guardrails";
+import { getMapProof } from "./map-proof";
 import { canCancel, statusFromPlacedAt } from "./lifecycle";
 import { sanitizeDescription } from "./sanitize";
 import type {
@@ -389,9 +390,20 @@ export async function getCart(user: UserProfile): Promise<CartView> {
       : null;
   const subtotal = mapped.reduce((sum, item) => sum + item.line_total, 0);
   const prep = mapped.reduce((max, item) => Math.max(max, item.prep_minutes), 0);
+  const pin = resolveUserPin(user);
   const eta =
     restaurant && mapped.length
-      ? etaMinutes(restaurant, resolveUserPin(user), prep)
+      ? etaMinutes(restaurant, pin, prep)
+      : null;
+  const map_proof =
+    restaurant && mapped.length
+      ? await getMapProof({
+          restaurantId: restaurant.id,
+          restaurantPin: { lat: restaurant.lat, lng: restaurant.lng },
+          userPin: pin,
+          prepMinutes: prep,
+          scoredEtaMinutes: eta,
+        })
       : null;
 
   return {
@@ -402,6 +414,7 @@ export async function getCart(user: UserProfile): Promise<CartView> {
     subtotal,
     total: subtotal,
     eta_minutes: eta,
+    map_proof,
   };
 }
 
@@ -555,6 +568,38 @@ type OrderRow = {
   cancelled_at: Date | string | null;
 };
 
+async function orderPrepMinutes(orderId: string): Promise<number> {
+  const result = await query<{ prep_minutes: number | string | null }>(
+    `SELECT MAX(d.prep_minutes) AS prep_minutes
+     FROM order_items oi
+     JOIN dishes d ON d.id = oi.dish_id
+     WHERE oi.order_id = $1`,
+    [orderId],
+  );
+  return asNumber(result.rows[0]?.prep_minutes ?? 0);
+}
+
+async function orderMapProof(
+  user: UserProfile,
+  row: OrderRow,
+  prepMinutes: number,
+) {
+  const restaurant = await getRestaurant(row.restaurant_id);
+  if (!restaurant) return null;
+  const pin = resolveUserPin({
+    lat: asNumberOrNull(row.lat) ?? user.lat,
+    lng: asNumberOrNull(row.lng) ?? user.lng,
+    city: row.city ?? user.city,
+  });
+  return getMapProof({
+    restaurantId: restaurant.id,
+    restaurantPin: { lat: restaurant.lat, lng: restaurant.lng },
+    userPin: pin,
+    prepMinutes,
+    scoredEtaMinutes: asNumber(row.eta_minutes),
+  });
+}
+
 async function loadOrderItems(orderId: string) {
   const items = await query<{
     dish_id: string;
@@ -592,6 +637,7 @@ export async function viewOrder(user: UserProfile, orderId: string): Promise<Ord
     throw new AppError(404, "Order not found.", "not_found");
   }
   const status = computedOrderStatus(row);
+  const prep = await orderPrepMinutes(row.id);
   return {
     id: row.id,
     user_id: row.user_id,
@@ -607,6 +653,7 @@ export async function viewOrder(user: UserProfile, orderId: string): Promise<Ord
     lng: asNumberOrNull(row.lng),
     placed_at: asIso(row.placed_at),
     cancelled_at: row.cancelled_at ? asIso(row.cancelled_at) : null,
+    map_proof: await orderMapProof(user, row, prep),
   };
 }
 
@@ -621,6 +668,7 @@ export async function listOrders(user: UserProfile): Promise<OrderView[]> {
   );
   const orders: OrderView[] = [];
   for (const row of result.rows) {
+    const prep = await orderPrepMinutes(row.id);
     orders.push({
       id: row.id,
       user_id: row.user_id,
@@ -636,6 +684,7 @@ export async function listOrders(user: UserProfile): Promise<OrderView[]> {
       lng: asNumberOrNull(row.lng),
       placed_at: asIso(row.placed_at),
       cancelled_at: row.cancelled_at ? asIso(row.cancelled_at) : null,
+      map_proof: await orderMapProof(user, row, prep),
     });
   }
   return orders;

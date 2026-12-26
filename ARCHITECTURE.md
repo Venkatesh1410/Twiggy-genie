@@ -51,7 +51,7 @@ eta_minutes    = prep_minutes + travel_minutes
 | Chennai | 13.06893 | 80.27467 |
 | Pune | 18.51159 | 73.87447 |
 
-A farther pin increases ETA.
+A farther pin increases ETA. Cart, preview, tracking, and Genie also show a separate road proof from OpenRouteService. Expected delivery is prep plus road minutes when that lookup succeeds. The scored `eta_minutes` field stays on the formula above.
 
 ## Why the confirmation id lives in code
 

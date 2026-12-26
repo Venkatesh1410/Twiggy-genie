@@ -10,6 +10,7 @@ process.env.PGLITE_DATA_DIR = path.join(process.cwd(), ".pglite-mcp-test");
 process.env.SIMULATOR_STEP_MS = "40";
 process.env.CONFIRMATION_TTL_MINUTES = "10";
 delete process.env.DATABASE_URL;
+delete process.env.ORS_API_KEY;
 
 const dataDir = process.env.PGLITE_DATA_DIR;
 

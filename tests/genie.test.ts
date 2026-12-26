@@ -8,6 +8,7 @@ process.env.SIMULATOR_STEP_MS = "40";
 process.env.CONFIRMATION_TTL_MINUTES = "10";
 delete process.env.DATABASE_URL;
 delete process.env.GROQ_API_KEY;
+delete process.env.ORS_API_KEY;
 
 const dataDir = process.env.PGLITE_DATA_DIR;
 
@@ -190,7 +191,10 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     });
     assert.equal(summary.placed, false);
     const summarySentences = summary.text.split(/(?<=\.)\s+/).filter(Boolean);
-    assert.ok(summarySentences.length >= 2 && summarySentences.length <= 3);
+    assert.ok(summarySentences.length >= 2 && summarySentences.length <= 8);
+    assert.match(summary.text, /Kitchen \d+ min/);
+    assert.match(summary.text, /scored ETA \d+/i);
+    assert.match(summary.text, /Road lookup was unavailable|OpenRouteService/);
     const summaryCart = await commerce.getCart(user);
     assert.equal(summaryCart.items.length, 1);
     assert.equal(summaryCart.items[0]?.quantity, 1);

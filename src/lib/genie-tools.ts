@@ -80,7 +80,7 @@ function summarize(name: string, data: Record<string, unknown>, text: string, is
     if (data.requires_high_value_confirmation && !data.confirmation_id) {
       return `Preview total ₹${data.total}. High-value confirmation required.`;
     }
-    return `Preview total ₹${data.total}, ETA ${data.eta_minutes ?? "?"} min.`;
+    return `Preview total ₹${data.total}, scored ETA ${data.eta_minutes ?? "?"} min.`;
   }
   if (name === "place_order") {
     const order = data.order as { id?: string; status?: string; total?: number } | undefined;

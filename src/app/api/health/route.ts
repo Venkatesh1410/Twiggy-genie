@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { pingDb } from "@/lib/db";
 import { llmEnabled } from "@/lib/genie-llm";
+import { mapConfigured } from "@/lib/map-proof";
 import { catalogueCounts } from "@/lib/seed";
 import { handleRoute, json } from "@/lib/http";
 
@@ -21,6 +22,7 @@ export async function GET(request: Request) {
           ok: db && catalogueOk,
           db,
           groq,
+          map: mapConfigured(),
           restaurants: counts.restaurants,
           dishes: counts.dishes,
         },
@@ -33,6 +35,7 @@ export async function GET(request: Request) {
           ok: false,
           db: false,
           groq,
+          map: mapConfigured(),
           restaurants: 0,
           dishes: 0,
         },

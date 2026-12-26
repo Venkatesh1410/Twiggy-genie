@@ -5,6 +5,7 @@ import { query, transaction } from "./db";
 import { AppError } from "./errors";
 import { etaMinutes, resolveUserPin } from "./eta";
 import { assertOrderable } from "./guardrails";
+import { getMapProof } from "./map-proof";
 import type { CartView, UserProfile } from "./types";
 
 const HIGH_VALUE_LIMIT = 2000;
@@ -88,6 +89,7 @@ export async function previewOrder(
       subtotal: cart.subtotal,
       total: cart.total,
       eta_minutes: cart.eta_minutes,
+      map_proof: cart.map_proof,
       address: user.address,
       city: user.city,
       lat: user.lat,
@@ -127,6 +129,7 @@ export async function previewOrder(
     subtotal: cart.subtotal,
     total: cart.total,
     eta_minutes: etaMinutes(restaurant, resolveUserPin(user), prep),
+    map_proof: cart.map_proof,
     address: user.address,
     city: user.city,
     lat: user.lat,
@@ -281,6 +284,13 @@ export async function placeOrder(
         lng: user.lng,
         placed_at: new Date().toISOString(),
         cancelled_at: null,
+        map_proof: await getMapProof({
+          restaurantId: restaurant.id,
+          restaurantPin: { lat: restaurant.lat, lng: restaurant.lng },
+          userPin: resolveUserPin(user),
+          prepMinutes: prep,
+          scoredEtaMinutes: eta,
+        }),
       },
     };
   });

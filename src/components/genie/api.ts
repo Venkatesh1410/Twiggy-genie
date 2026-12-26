@@ -2,12 +2,14 @@ import type {
   CartItem,
   CartState,
   Dish,
+  MapProofState,
   OrderState,
   PreviewState,
   Restaurant,
   ToolTrace,
   UserProfile,
 } from "@/components/genie/types";
+import { asMapProof } from "@/lib/map-proof-types";
 
 export const TOKEN_KEY = "twiggy_token";
 
@@ -243,6 +245,7 @@ export function normalizeCart(body: unknown): CartState {
     items,
     total: num(cart?.total) ?? num(cart?.subtotal),
     eta: num(cart?.eta) ?? num(cart?.eta_minutes),
+    map_proof: asMapProof(cart?.map_proof) as MapProofState | null,
   };
 }
 
@@ -262,6 +265,7 @@ export function normalizePreview(body: unknown): PreviewState | null {
     total,
     eta: num(rec.eta) ?? num(rec.eta_minutes),
     restaurant_name: str(rec.restaurant_name) ?? str(asRecord(rec.restaurant)?.name),
+    map_proof: asMapProof(rec.map_proof) as MapProofState | null,
     high_value:
       Boolean(rec.high_value) ||
       Boolean(rec.requires_high_value_confirmation) ||
@@ -285,6 +289,7 @@ export function normalizeOrder(body: unknown): OrderState | null {
       .map(normalizeCartItem)
       .filter((item): item is CartItem => item !== null),
     restaurant_name: str(order.restaurant_name) ?? str(asRecord(order.restaurant)?.name),
+    map_proof: asMapProof(order.map_proof) as MapProofState | null,
     raw: body,
   };
 }

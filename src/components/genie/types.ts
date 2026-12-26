@@ -86,10 +86,25 @@ export type CartItem = {
   restaurant_name?: string;
 };
 
+export type MapProofState = {
+  restaurant_id: string;
+  restaurant_pin: { lat: number; lng: number };
+  user_pin: { lat: number; lng: number };
+  road_km: number | null;
+  road_minutes: number | null;
+  prep_minutes: number;
+  scored_eta_minutes: number;
+  expected_delivery_minutes: number;
+  osm_proof_url: string | null;
+  road_lookup_available: boolean;
+  road_source: string;
+};
+
 export type CartState = {
   items: CartItem[];
   total?: number;
   eta?: number;
+  map_proof?: MapProofState | null;
 };
 
 export type PreviewState = {
@@ -99,6 +114,7 @@ export type PreviewState = {
   eta?: number;
   restaurant_name?: string;
   high_value?: boolean;
+  map_proof?: MapProofState | null;
   raw?: unknown;
 };
 
@@ -109,6 +125,7 @@ export type OrderState = {
   total?: number;
   items?: CartItem[];
   restaurant_name?: string;
+  map_proof?: MapProofState | null;
   raw?: unknown;
 };
 
