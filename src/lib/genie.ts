@@ -12,6 +12,7 @@ import {
   isStatusQuestion,
   isYesBut,
   mergeConstraints,
+  normalizeMessage,
   parseRequest,
   profileConflict,
   shouldAskClarifyingQuestion,
@@ -27,6 +28,14 @@ import {
 } from "./genie-planner";
 import { loadGenieSession, saveGenieSession, type GenieSession } from "./genie-session";
 import { GenieMcpSession } from "./genie-tools";
+import {
+  basketLine,
+  isUsualRequest,
+  loadPreferenceMemory,
+  wantsLastOrder,
+  type PreferenceBasket,
+} from "./preferences";
+import { isSuggestionRequest, suggestDishes, suggestionReply } from "./suggestions";
 import type { UserProfile } from "./types";
 
 export type GenieEvent = Record<string, unknown>;
@@ -130,6 +139,22 @@ export async function runGenieTurn(input: {
     } else if (catalogueMiss) {
       text = catalogueMiss;
       // Missing catalogue dishes or restaurants do not change the cart.
+    } else if (isUsualRequest(normalizeMessage(input.message)) || isSuggestionRequest(normalizeMessage(input.message))) {
+      if (isUsualRequest(normalizeMessage(input.message))) {
+        const filled = await fillRememberedBasket({
+          user: input.user,
+          message: input.message,
+          mcp,
+          emit: countingEmit,
+        });
+        text = filled.text;
+        session.preview = filled.preview;
+        session.confirmation_id = filled.confirmation_id;
+        session.awaiting = filled.awaiting;
+      } else {
+        const suggestions = await suggestDishes(input.user);
+        text = suggestionReply(suggestions);
+      }
     } else if (isYesBut(input.message) || (session.awaiting && !isPlainYes(input.message))) {
       const parsed = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
       if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest) {
@@ -203,7 +228,8 @@ export async function runGenieTurn(input: {
           session.awaiting = planned.awaiting;
         }
       } else if (ask.ask) {
-        text = ask.question;
+        const remembered = await usualOfferForVagueRequest(input.user, input.message);
+        text = remembered ?? ask.question;
         session.awaiting = null;
         session.confirmation_id = null;
         session.preview = null;
@@ -278,7 +304,9 @@ export async function runGenieTurn(input: {
       isStatusQuestion(input.message) ||
       conflicted ||
       isAmbiguousAck(input.message) ||
-      Boolean(catalogueMiss)
+      Boolean(catalogueMiss) ||
+      isUsualRequest(normalizeMessage(input.message)) ||
+      isSuggestionRequest(normalizeMessage(input.message))
     ) {
       // Keep the saved spicy, diet, allergen, budget, and ETA limits.
     } else if (!rawParsed.wantsBetter && !rawParsed.wantsSummary && !rawParsed.wantsBest) {
@@ -328,6 +356,84 @@ export async function runGenieTurn(input: {
   } finally {
     await mcp.close();
   }
+}
+
+async function usualOfferForVagueRequest(user: UserProfile, message: string): Promise<string | null> {
+  const parsed = parseRequest(message, user);
+  const vague =
+    parsed.vagueNice ||
+    /^something nice\b/i.test(parsed.normalized) ||
+    /^(hi|hello|hey|namaste)\b/i.test(parsed.normalized);
+  if (!vague) return null;
+  const memory = await loadPreferenceMemory(user);
+  if (!memory.usual) return null;
+  if (!memory.usual.orderable) {
+    return `Your usual from ${memory.usual.restaurant_name} cannot be ordered now. ${memory.usual.blocked_reason} Which dish should I look for?`;
+  }
+  return `Your usual from ${memory.usual.restaurant_name} is ${basketLine(memory.usual)}, ₹${memory.usual.total}. Say my usual if you want that, or tell me a different dish?`;
+}
+
+async function fillRememberedBasket(input: {
+  user: UserProfile;
+  message: string;
+  mcp: GenieMcpSession;
+  emit: (event: GenieEvent) => void;
+}): Promise<{
+  text: string;
+  preview: Record<string, unknown> | null;
+  confirmation_id: string | null;
+  awaiting: "yes" | "high_value" | null;
+}> {
+  const memory = await loadPreferenceMemory(input.user);
+  const basket: PreferenceBasket | null = wantsLastOrder(input.message)
+    ? memory.last_order
+    : (memory.usual ?? memory.last_order);
+  if (!basket) {
+    return {
+      text: "I do not have a usual order yet. Which dish should I look for?",
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+  if (!basket.orderable) {
+    return {
+      text: `I cannot repeat ${basketLine(basket)} from ${basket.restaurant_name}. ${basket.blocked_reason} Which dish should I look for?`,
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+
+  const live = await emitTool(input.mcp, input.emit, "view_cart", {});
+  for (const item of live.cart?.items ?? []) {
+    await emitTool(input.mcp, input.emit, "remove_from_cart", { dish_id: item.dish_id });
+  }
+  for (const item of basket.items) {
+    const added = await emitTool(input.mcp, input.emit, "add_to_cart", {
+      dish_id: item.dish_id,
+      quantity: item.quantity,
+    });
+    if (added.isError) {
+      return {
+        text: `I could not repeat ${item.name}: ${added.text}`,
+        preview: null,
+        confirmation_id: null,
+        awaiting: null,
+      };
+    }
+  }
+  const previewed = await previewAndWait(input.mcp, input.emit, false);
+  const label = wantsLastOrder(input.message) ? "Last order" : "Your usual";
+  return {
+    text:
+      previewed.awaiting === "high_value"
+        ? `${label} from ${basket.restaurant_name} is ${basketLine(basket)}. ${previewed.text}`
+        : `${label} from ${basket.restaurant_name} is ${basketLine(basket)}, ₹${basket.total}. Reply yes to place.`,
+    preview: previewed.preview,
+    confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
+    awaiting: previewed.awaiting,
+  };
 }
 
 async function catalogueMissForTurn(

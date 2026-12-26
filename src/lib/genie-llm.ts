@@ -78,12 +78,16 @@ function normalizeAssistantMessage(message: ChatMessage & { reasoning?: unknown 
   };
 }
 
-function groqKey(): string | null {
-  const key = process.env.GROQ_API_KEY?.trim() ?? "";
+function usableGroqKey(raw: string | undefined): string | null {
+  const key = raw?.trim() ?? "";
   if (!key) return null;
   // A pasted dashboard page or any value with spaces cannot be sent as a header.
   if (key.length < 20 || /\s/.test(key) || /[^\x21-\x7E]/.test(key)) return null;
   return key;
+}
+
+function groqKey(): string | null {
+  return usableGroqKey(process.env.GROQ_API_KEY) ?? usableGroqKey(process.env.GROq_API_KEY);
 }
 
 export function llmEnabled(): boolean {
@@ -120,6 +124,8 @@ function systemPrompt(user: UserProfile): string {
     "If nothing safe matches, refuse and offer the closest safe alternative with price and ETA. Do not add an unsafe dish.",
     "If the cart total is above 2000, say the exact total and ask once more.",
     "A plain yes is handled by the server, not by you.",
+    "If the user asks for my usual or same as last time, the server fills that basket and waits for yes. Do not invent a usual.",
+    "If the user says they are hungry or asks what you recommend, offer the time-of-day dishes from the tools and wait. Do not place.",
     "If a confirmation is pending and the user says okay, ok, sure, or another ambiguous acknowledgement, do not search, add, remove, or preview a different dish. Restate the current cart and ask for yes. Only a plain yes places.",
     `User profile: diet=${user.diet}; allergens=${user.allergens.join(",") || "none"}; city=${user.city ?? "unknown"}; budget=${user.budget ?? "none"}.`,
   ].join(" ");

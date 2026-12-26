@@ -812,6 +812,59 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.notEqual(after.restaurant_id, "R007");
   });
 
+  test("something nice still asks when the account has no usual", async () => {
+    const { user } = await freshUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 400 });
+    const turn = await genie.runGenieTurn({ user, message: "something nice" });
+    assert.match(turn.text, /\?/);
+    assert.doesNotMatch(turn.text, /usual/i);
+    assert.equal((await commerce.getCart(user)).items.length, 0);
+  });
+
+  test("my usual repeats a basket ordered twice and waits for yes", async () => {
+    const { user } = await freshUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
+    const checkout = await import("../src/lib/checkout");
+    for (let i = 0; i < 2; i += 1) {
+      await commerce.addToCart(user, { dish_id: "D0001", quantity: 1 });
+      const preview = await checkout.previewOrder(user);
+      await checkout.placeOrder(user, { confirmation_id: preview.confirmation_id });
+    }
+    const vague = await genie.runGenieTurn({ user, message: "something nice" });
+    assert.match(vague.text, /usual/i);
+    assert.match(vague.text, /\?/);
+    assert.equal(vague.placed, false);
+    assert.equal((await commerce.getCart(user)).items.length, 0);
+
+    const turn = await genie.runGenieTurn({ user, message: "my usual" });
+    assert.equal(turn.placed, false);
+    assert.ok(turn.confirmation_id);
+    assert.match(turn.text, /Reply yes to place/);
+    const cart = await commerce.getCart(user);
+    assert.equal(cart.items[0]?.dish_id, "D0001");
+    const orders = await commerce.listOrders(user);
+    assert.equal(orders.length, 2);
+  });
+
+  test("hungry offers time-of-day dishes and does not fill the cart", async () => {
+    const { user } = await freshUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 400 });
+    const turn = await genie.runGenieTurn({ user, message: "I'm hungry" });
+    assert.equal(turn.placed, false);
+    assert.match(turn.text, /\?/);
+    assert.equal((await commerce.getCart(user)).items.length, 0);
+    assert.equal((await commerce.listOrders(user)).length, 0);
+  });
+
+  test("a Hinglish dessert request stays under the stated rupee limit", async () => {
+    const { user } = await freshUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 400 });
+    const turn = await genie.runGenieTurn({ user, message: "kuch meetha 150 ke andar" });
+    assert.equal(turn.placed, false);
+    const cart = await commerce.getCart(user);
+    if (cart.items.length > 0) {
+      assert.ok(cart.total <= 150);
+    } else {
+      assert.match(turn.text, /\?|could not|cannot|under/i);
+    }
+  });
+
   test("when Groq is unavailable the planner answers and says so", async () => {
     const { user } = await freshUser({
       diet: "veg",

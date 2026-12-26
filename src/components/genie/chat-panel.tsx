@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
-import { formatApiError, normalizeCart, normalizePreview, streamChat } from "@/components/genie/api";
+import { api, formatApiError, normalizeCart, normalizePreview, streamChat } from "@/components/genie/api";
 import { GenieDishCard, type GenieDishFacts } from "@/components/genie/genie-dish-card";
 import { EXAMPLE_PROMPT, type CartState, type ChatMessage, type PreviewState, type ToolTrace } from "@/components/genie/types";
 import { asMapProof } from "@/lib/map-proof-types";
@@ -311,6 +311,9 @@ export function ChatPanel({
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [cartFacts, setCartFacts] = useState<GenieDishFacts | null>(null);
   const [healthPlanner, setHealthPlanner] = useState(false);
+  const [usualPrompt, setUsualPrompt] = useState<string | null>(null);
+  const [suggestionPrompts, setSuggestionPrompts] = useState<string[]>([]);
+  const [liveOrder, setLiveOrder] = useState<{ id: string; status: string; total?: number } | null>(null);
   const [photoIndex, setPhotoIndex] = useState(0);
   const [photoFailed, setPhotoFailed] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -353,6 +356,73 @@ export function ChatPanel({
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
+
+  useEffect(() => {
+    if (disabled) return;
+    let cancelled = false;
+    void api<{ usual?: { orderable?: boolean; restaurant_name?: string; items?: Array<{ quantity: number; name: string }> } | null }>(
+      "/api/preferences",
+    )
+      .then((body) => {
+        if (cancelled || !body.usual?.orderable) return;
+        const line = (body.usual.items ?? []).map((item) => `${item.quantity}× ${item.name}`).join(", ");
+        setUsualPrompt(line ? `Your usual: ${line}` : "Your usual");
+      })
+      .catch(() => {
+        /* preference memory is optional on a fresh account */
+      });
+    void api<{ dishes?: Array<{ name: string; price: number }> }>("/api/suggestions")
+      .then((body) => {
+        if (cancelled) return;
+        setSuggestionPrompts((body.dishes ?? []).slice(0, 3).map((dish) => `${dish.name} · ₹${dish.price}`));
+      })
+      .catch(() => {
+        /* suggestions stay hidden if the catalogue lookup fails */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [disabled]);
+
+  useEffect(() => {
+    if (!liveOrder?.id) return;
+    const orderId = liveOrder.id;
+    let closed = false;
+    const apply = (status: string, total?: number) => {
+      if (closed) return;
+      setLiveOrder((current) => (current?.id === orderId ? { id: orderId, status, total: total ?? current.total } : current));
+    };
+    const source = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/events`, { withCredentials: true });
+    source.onmessage = (event) => {
+      if (event.data === "[DONE]") {
+        source.close();
+        return;
+      }
+      try {
+        const payload = JSON.parse(event.data) as { type?: string; order?: { status?: string; total?: number } };
+        if (payload.order?.status) apply(payload.order.status, payload.order.total);
+      } catch {
+        /* ignore a partial event */
+      }
+    };
+    source.onerror = () => {
+      source.close();
+    };
+    const timer = window.setInterval(() => {
+      void api<{ order?: { status?: string; total?: number } }>(`/api/orders/${encodeURIComponent(orderId)}`)
+        .then((body) => {
+          if (body.order?.status) apply(body.order.status, body.order.total);
+        })
+        .catch(() => {
+          /* the next poll retries */
+        });
+    }, 3000);
+    return () => {
+      closed = true;
+      source.close();
+      window.clearInterval(timer);
+    };
+  }, [liveOrder?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -472,6 +542,10 @@ export function ChatPanel({
         setPreview(latestPreview);
       }
       onGenieReply?.(finished);
+      const placedId = finished.match(/\b(ord_[a-z0-9]+)\b/i)?.[1];
+      if (placedId && /is placed/i.test(finished)) {
+        setLiveOrder({ id: placedId, status: "PLACED" });
+      }
       setBusy(false);
       await onAfterTurn?.(finished);
     } catch (err) {
@@ -654,6 +728,54 @@ export function ChatPanel({
           <p role="status" style={noteCard}>
             The table is quiet. Send a craving. After a safe choice, the dish card will wait here
             for Yes.
+          </p>
+        ) : null}
+        {empty && !disabled && (usualPrompt || suggestionPrompts.length > 0) ? (
+          <div style={{ display: "grid", gap: "0.45rem" }}>
+            {usualPrompt ? (
+              <button
+                type="button"
+                onClick={() => void send("my usual")}
+                disabled={busy}
+                style={{
+                  minHeight: 44,
+                  textAlign: "left",
+                  borderRadius: "1rem",
+                  border: `1px solid color-mix(in srgb, ${SAFFRON} 28%, ${CREAM})`,
+                  background: "rgb(246 239 228 / 92%)",
+                  color: BROWN,
+                  padding: "0.65rem 0.85rem",
+                  cursor: busy ? "not-allowed" : "pointer",
+                }}
+              >
+                {usualPrompt}
+              </button>
+            ) : null}
+            {suggestionPrompts.map((label) => (
+              <button
+                key={label}
+                type="button"
+                onClick={() => void send(`I want ${label.split(" · ")[0]}`)}
+                disabled={busy}
+                style={{
+                  minHeight: 44,
+                  textAlign: "left",
+                  borderRadius: "1rem",
+                  border: `1px solid color-mix(in srgb, ${TERRACOTTA} 22%, ${CREAM})`,
+                  background: "rgb(255 250 243 / 92%)",
+                  color: BROWN,
+                  padding: "0.65rem 0.85rem",
+                  cursor: busy ? "not-allowed" : "pointer",
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {liveOrder ? (
+          <p role="status" style={{ ...noteCard, fontWeight: 600 }}>
+            Order {liveOrder.id} is {liveOrder.status}. This line updates as the kitchen moves.
           </p>
         ) : null}
         {busy ? (

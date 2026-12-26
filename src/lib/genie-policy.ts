@@ -1,3 +1,4 @@
+import { expandHinglish } from "./hinglish";
 import type { Diet, UserProfile } from "./types";
 
 export const HIGH_VALUE_LIMIT = 2000;
@@ -106,7 +107,7 @@ const ALLERGEN_PATTERNS: Array<{ allergen: string; pattern: RegExp }> = [
 ];
 
 export function normalizeMessage(text: string): string {
-  return text.trim().replace(/\s+/g, " ");
+  return expandHinglish(text.trim().replace(/\s+/g, " "));
 }
 
 export function normalizeAllergen(value: string): string {
