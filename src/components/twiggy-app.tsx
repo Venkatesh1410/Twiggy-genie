@@ -544,6 +544,7 @@ export function TwiggyApp() {
                 setPreview(next);
                 setCartOpen(false);
                 setScreen("preview");
+                void refreshCart();
               }}
               onAfterTurn={async (reply) => {
                 await refreshCart();
