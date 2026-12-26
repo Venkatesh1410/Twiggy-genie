@@ -18,6 +18,20 @@ export type ParsedRequest = {
   makeItTwo: boolean;
   swapPaneer: boolean;
   mentionsRecommend: boolean;
+  wantsBetter: boolean;
+  wantsSummary: boolean;
+  wantsBest: boolean;
+};
+
+export type SavedConstraints = {
+  dish: string | null;
+  cuisine: string | null;
+  maxPrice: number | null;
+  maxEta: number | null;
+  spiceMin: number | null;
+  spiceMax: number | null;
+  vegetarian: boolean;
+  noPeanuts: boolean;
 };
 
 const DISH_ALIASES: Array<{ dish: string; patterns: RegExp[] }> = [
@@ -149,7 +163,50 @@ export function parseRequest(text: string, user: UserProfile): ParsedRequest {
     makeItTwo: /\bmake it two\b/i.test(normalized),
     swapPaneer: /\bswap the paneer\b/i.test(normalized),
     mentionsRecommend: /\brecommend/i.test(normalized) || /\bwhatever they\b/i.test(normalized),
+    wantsBetter: /\b(better option|another option|different option|something else)\b/i.test(normalized),
+    wantsSummary: /\bsummar/i.test(normalized),
+    wantsBest: /\bbest option\b/i.test(normalized) || /\bthe best\b/i.test(normalized),
   };
+}
+
+export function constraintsFrom(parsed: ParsedRequest, user: UserProfile): SavedConstraints {
+  return {
+    dish: parsed.dish,
+    cuisine: parsed.cuisine,
+    maxPrice: parsed.maxPrice,
+    maxEta: parsed.maxEta,
+    spiceMin: parsed.spiceMin,
+    spiceMax: parsed.spiceMax,
+    vegetarian: user.diet === "veg" || user.diet === "jain" || /\bvegetarian\b/i.test(parsed.normalized),
+    noPeanuts: user.allergens.some((item) => item.toLowerCase() === "peanut") || /\bno peanuts?\b/i.test(parsed.normalized),
+  };
+}
+
+export function mergeConstraints(parsed: ParsedRequest, saved: SavedConstraints | null): ParsedRequest {
+  if (!saved) return parsed;
+  if (!parsed.wantsBetter && !parsed.wantsSummary && !parsed.wantsBest) return parsed;
+  const statedPrice = /(?:under|below|less than|upto|up to|max(?:imum)?)\s*(?:₹|rs\.?|inr)?\s*\d+|₹\s*\d+/i.test(
+    parsed.normalized,
+  );
+  return {
+    ...parsed,
+    dish: parsed.dish ?? saved.dish,
+    cuisine: parsed.cuisine ?? saved.cuisine,
+    maxPrice: statedPrice ? parsed.maxPrice : (saved.maxPrice ?? parsed.maxPrice),
+    maxEta: parsed.maxEta ?? saved.maxEta,
+    spiceMin: parsed.spiceMin ?? saved.spiceMin,
+    spiceMax: parsed.spiceMax ?? saved.spiceMax,
+  };
+}
+
+export function hasFreshConstraints(parsed: ParsedRequest): boolean {
+  return Boolean(
+    parsed.dish ||
+      parsed.cuisine ||
+      parsed.spiceMin != null ||
+      parsed.maxEta != null ||
+      /\bunder\b|\bbelow\b|₹/i.test(parsed.normalized),
+  );
 }
 
 export function dietKnown(user: UserProfile): boolean {

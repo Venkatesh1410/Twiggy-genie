@@ -1,5 +1,14 @@
 import { getCart } from "./commerce";
-import { HIGH_VALUE_LIMIT, isPlainYes, isYesBut, parseRequest, shouldAskClarifyingQuestion } from "./genie-policy";
+import {
+  HIGH_VALUE_LIMIT,
+  constraintsFrom,
+  hasFreshConstraints,
+  isPlainYes,
+  isYesBut,
+  mergeConstraints,
+  parseRequest,
+  shouldAskClarifyingQuestion,
+} from "./genie-policy";
 import { estimateGroqCostUsd, llmEnabled, runLlmTurn, type LlmUsage } from "./genie-llm";
 import { emitTool, previewAndWait, runDeterministicPlanner } from "./genie-planner";
 import { loadGenieSession, saveGenieSession, type GenieSession } from "./genie-session";
@@ -82,8 +91,23 @@ export async function runGenieTurn(input: {
       session.awaiting = previewed.awaiting;
       session.high_value_asked = true;
     } else if (isYesBut(input.message) || (session.awaiting && !isPlainYes(input.message))) {
-      const parsed = parseRequest(input.message, input.user);
-      if (parsed.makeItTwo || /\btwo\b/i.test(input.message)) {
+      const parsed = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
+      if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest) {
+        const planned = await runDeterministicPlanner({
+          user: input.user,
+          message: input.message,
+          mcp,
+          emit: countingEmit,
+          cart,
+          parsed,
+        });
+        text = planned.text;
+        if (!(parsed.wantsSummary && !parsed.wantsBetter && !parsed.wantsBest)) {
+          session.preview = planned.preview;
+          session.confirmation_id = planned.confirmation_id;
+          session.awaiting = planned.awaiting;
+        }
+      } else if (parsed.makeItTwo || /\btwo\b/i.test(input.message)) {
         const planned = await runDeterministicPlanner({
           user: input.user,
           message: "make it two",
@@ -116,9 +140,27 @@ export async function runGenieTurn(input: {
         session.awaiting = planned.awaiting;
       }
     } else {
-      const parsed = parseRequest(input.message, input.user);
-      const ask = shouldAskClarifyingQuestion(parsed, input.user, cart.item_count);
-      if (ask.ask) {
+      const parsed = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
+      const followUp = parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest;
+      const ask = followUp
+        ? ({ ask: false } as const)
+        : shouldAskClarifyingQuestion(parsed, input.user, cart.item_count);
+      if (followUp) {
+        const planned = await runDeterministicPlanner({
+          user: input.user,
+          message: input.message,
+          mcp,
+          emit: countingEmit,
+          cart,
+          parsed,
+        });
+        text = planned.text;
+        if (!(parsed.wantsSummary && !parsed.wantsBetter)) {
+          session.preview = planned.preview;
+          session.confirmation_id = planned.confirmation_id;
+          session.awaiting = planned.awaiting;
+        }
+      } else if (ask.ask) {
         text = ask.question;
         session.awaiting = null;
         session.confirmation_id = null;
@@ -160,6 +202,21 @@ export async function runGenieTurn(input: {
       }
     }
 
+    const rawParsed = parseRequest(input.message, input.user);
+    const latest = mergeConstraints(rawParsed, session.constraints);
+    if (!rawParsed.wantsBetter && !rawParsed.wantsSummary && !rawParsed.wantsBest) {
+      if (hasFreshConstraints(rawParsed) || !session.constraints) {
+        session.constraints = constraintsFrom(rawParsed, input.user);
+      }
+    } else if (session.constraints) {
+      session.constraints = {
+        ...session.constraints,
+        maxPrice: latest.maxPrice,
+        maxEta: latest.maxEta,
+        spiceMin: latest.spiceMin,
+        spiceMax: latest.spiceMax,
+      };
+    }
     session.messages.push({ role: "user", content: input.message });
     session.messages.push({ role: "assistant", content: text });
     session.last_question = text.includes("?") ? text : session.last_question;

@@ -130,7 +130,7 @@ async function getHandle(): Promise<DbHandle> {
 }
 
 async function migrate(handle: DbHandle): Promise<void> {
-  const files = ["001_init.sql", "002_genie.sql"];
+  const files = ["001_init.sql", "002_genie.sql", "003_constraints.sql"];
   for (const file of files) {
     const sql = readFileSync(path.join(process.cwd(), "migrations", file), "utf8");
     await handle.exec(sql);

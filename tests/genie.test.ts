@@ -129,6 +129,61 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.equal(cart.items[0]?.quantity, 2);
   });
 
+  test("better option and summarize keep the spicy vegetarian limits", async () => {
+    const { user } = await freshUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 400,
+    });
+    const first = await genie.runGenieTurn({
+      user,
+      message: "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+    });
+    assert.equal(first.placed, false);
+    assert.match(first.text, /Reply yes to place/);
+    const firstCart = await commerce.getCart(user);
+    assert.equal(firstCart.items.length, 1);
+    const firstDish = await commerce.getDish(firstCart.items[0]!.dish_id);
+    assert.ok(firstDish);
+    assert.equal(firstDish.veg_type, "veg");
+    assert.ok(firstDish.spice_level >= 3);
+    assert.equal(firstDish.allergens.map((value) => value.toLowerCase()).includes("peanut"), false);
+    assert.ok(firstDish.price <= 300);
+    const firstMenus = first.events.filter((event) => event.type === "tool_call" && event.name === "get_menu");
+    assert.ok(firstMenus.length <= 3);
+
+    const better = await genie.runGenieTurn({ user, message: "tell me a better option" });
+    assert.equal(better.placed, false);
+    const betterCart = await commerce.getCart(user);
+    assert.equal(betterCart.items.length, 1);
+    assert.equal(betterCart.items[0]?.quantity, 1);
+    assert.notEqual(betterCart.items[0]?.dish_id, firstCart.items[0]?.dish_id);
+    const betterDish = await commerce.getDish(betterCart.items[0]!.dish_id);
+    assert.ok(betterDish);
+    assert.equal(betterDish.veg_type, "veg");
+    assert.ok(betterDish.spice_level >= 3);
+    assert.equal(/rasmalai|dessert/i.test(betterDish.name), false);
+    assert.equal(betterDish.allergens.map((value) => value.toLowerCase()).includes("peanut"), false);
+    assert.ok((betterCart.total ?? betterDish.price) <= 300);
+    const betterMenus = better.events.filter((event) => event.type === "tool_call" && event.name === "get_menu");
+    assert.ok(betterMenus.length <= 3);
+
+    const summary = await genie.runGenieTurn({
+      user,
+      message: "these messages look too big....summarize and tell the best option",
+    });
+    assert.equal(summary.placed, false);
+    assert.ok(summary.text.split(/(?<=\.)\s+/).length <= 3);
+    const summaryCart = await commerce.getCart(user);
+    assert.equal(summaryCart.items.length, 1);
+    assert.equal(summaryCart.items[0]?.quantity, 1);
+    const summaryDish = await commerce.getDish(summaryCart.items[0]!.dish_id);
+    assert.ok(summaryDish);
+    assert.ok(summaryDish.spice_level >= 3);
+    assert.equal(/rasmalai/i.test(summaryDish.name), false);
+  });
+
   test("peanut profile never stores a peanut dish", async () => {
     const { user } = await freshUser({
       diet: "veg",

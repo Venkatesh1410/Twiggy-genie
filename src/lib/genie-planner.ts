@@ -108,7 +108,7 @@ export async function collectCandidates(
   emit: PlannerEmit,
   user: UserProfile,
   parsed: ParsedRequest,
-  options: { relaxDish?: boolean; relaxCuisine?: boolean } = {},
+  options: { relaxDish?: boolean; relaxCuisine?: boolean; excludeDishIds?: string[] } = {},
 ): Promise<{ candidates: CandidateDish[]; restaurantMiss: boolean; searchedName: string | null }> {
   const searchArgs: Record<string, unknown> = {
     city: user.city ?? undefined,
@@ -130,8 +130,13 @@ export async function collectCandidates(
   }
 
   const candidates: CandidateDish[] = [];
-  const limit = Math.min(restaurants.length, 20);
-  for (const restaurant of restaurants.slice(0, limit)) {
+  const ranked = [...restaurants].sort((a, b) => {
+    const etaA = a.eta_minutes ?? 99;
+    const etaB = b.eta_minutes ?? 99;
+    return etaA - etaB;
+  });
+  const limit = Math.min(ranked.length, 3);
+  for (const restaurant of ranked.slice(0, limit)) {
     const menu = await emitTool(mcp, emit, "get_menu", { restaurant_id: restaurant.id });
     if (menu.isError) continue;
     for (const dish of asDishes(menu.data)) {
@@ -152,6 +157,10 @@ export async function collectCandidates(
         allergens,
       });
       if (!allowed.ok) continue;
+      if (options.excludeDishIds?.includes(dishId)) continue;
+      if (parsed.spiceMin != null && parsed.spiceMin >= 3 && /rasmalai|gulab|jamun|brownie|ice cream|kheer|halwa|jalebi|laddu|dessert/i.test(name)) {
+        continue;
+      }
       if (!options.relaxDish && parsed.dish && !dishNameMatches(name, parsed.dish)) continue;
       if (parsed.spiceMin != null && spice_level < parsed.spiceMin) continue;
       if (parsed.spiceMax != null && spice_level > parsed.spiceMax) continue;
@@ -220,6 +229,7 @@ export async function runDeterministicPlanner(input: {
   mcp: GenieMcpSession;
   emit: PlannerEmit;
   cart: CartView;
+  parsed?: ParsedRequest;
 }): Promise<{
   text: string;
   preview: Record<string, unknown> | null;
@@ -227,7 +237,7 @@ export async function runDeterministicPlanner(input: {
   awaiting: "yes" | "high_value" | null;
 }> {
   const { user, message, mcp, emit, cart } = input;
-  const parsed = parseRequest(message, user);
+  const parsed = input.parsed ?? parseRequest(message, user);
 
   if (parsed.makeItTwo && cart.items.length > 0) {
     const item = cart.items[0];
@@ -275,6 +285,10 @@ export async function runDeterministicPlanner(input: {
     };
   }
 
+  if (parsed.wantsSummary || parsed.wantsBetter || parsed.wantsBest) {
+    return handleFollowUp({ user, parsed, mcp, emit, cart });
+  }
+
   const ask = shouldAskClarifyingQuestion(parsed, user, cart.item_count);
   if (ask.ask) {
     return { text: ask.question, preview: null, confirmation_id: null, awaiting: null };
@@ -307,7 +321,7 @@ export async function runDeterministicPlanner(input: {
 
   let found = await collectCandidates(mcp, emit, user, parsed);
   let usedAlternative = false;
-  if (found.candidates.length === 0) {
+  if (found.candidates.length === 0 && parsed.spiceMin == null) {
     found = await collectCandidates(mcp, emit, user, parsed, { relaxDish: true, relaxCuisine: true });
     usedAlternative = true;
   }
@@ -378,7 +392,95 @@ export async function runDeterministicPlanner(input: {
 
   const previewed = await previewAndWait(mcp, emit, false);
   return {
-    text: `Added ${quantity}× ${choice.name} from ${choice.restaurant_name} (₹${choice.price} each, ETA ${choice.eta_minutes ?? "?"} min). ${previewed.text}`,
+    text: shortRecommendation(choice, quantity, user),
+    preview: previewed.preview,
+    confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
+    awaiting: previewed.awaiting,
+  };
+}
+
+function shortRecommendation(choice: CandidateDish, quantity: number, user: UserProfile): string {
+  const safe = [
+    user.diet === "veg" || choice.veg_type === "veg" ? "vegetarian" : choice.veg_type,
+    user.allergens.includes("peanut") ? "no peanuts" : null,
+    choice.spice_level >= 3 ? "spicy" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const qty = quantity > 1 ? `${quantity} × ` : "";
+  return `${qty}${choice.name} from ${choice.restaurant_name}, ₹${choice.price}, ETA ${choice.eta_minutes ?? "?"} min. Safe: ${safe}. Reply yes to place.`;
+}
+
+async function handleFollowUp(input: {
+  user: UserProfile;
+  parsed: ParsedRequest;
+  mcp: GenieMcpSession;
+  emit: PlannerEmit;
+  cart: CartView;
+}): Promise<{
+  text: string;
+  preview: Record<string, unknown> | null;
+  confirmation_id: string | null;
+  awaiting: "yes" | "high_value" | null;
+}> {
+  const { user, parsed, mcp, emit, cart } = input;
+  const current = cart.items[0];
+
+  if (parsed.wantsSummary && !parsed.wantsBetter && !parsed.wantsBest) {
+    if (!current) {
+      return {
+        text: "The cart is empty. Tell me the dish, budget, and anything you cannot eat.",
+        preview: null,
+        confirmation_id: null,
+        awaiting: null,
+      };
+    }
+    return {
+      text: `${current.name} is in the cart at ₹${cart.total}. It stays within the earlier diet, allergy, price, and time limits. Reply yes to place.`,
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+
+  const exclude = parsed.wantsBetter ? cart.items.map((item) => item.dish_id) : [];
+  const found = await collectCandidates(mcp, emit, user, parsed, { excludeDishIds: exclude });
+  const choice = found.candidates[0];
+  if (!choice) {
+    return {
+      text: current
+        ? `I kept ${current.name}. I could not find a different dish that still matches the earlier limits.`
+        : "I could not find a dish that matches those limits.",
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+
+  if (parsed.wantsBest && current && current.dish_id === choice.dish_id && current.quantity === 1) {
+    return {
+      text: `Best option: ${current.name}, ₹${current.unit_price}. It keeps the earlier limits. Reply yes to place.`,
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+
+  for (const item of cart.items) {
+    await emitTool(mcp, emit, "remove_from_cart", { dish_id: item.dish_id });
+  }
+  const added = await emitTool(mcp, emit, "add_to_cart", { dish_id: choice.dish_id, quantity: 1 });
+  if (added.isError) {
+    return {
+      text: `I could not switch to ${choice.name}: ${added.text}`,
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+  const previewed = await previewAndWait(mcp, emit, false);
+  return {
+    text: shortRecommendation(choice, 1, user),
     preview: previewed.preview,
     confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
     awaiting: previewed.awaiting,

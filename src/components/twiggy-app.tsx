@@ -56,6 +56,8 @@ export function TwiggyApp() {
   const [busy, setBusy] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
+  const [cartStale, setCartStale] = useState(false);
   const touchStartY = useRef<number | null>(null);
 
   const signedIn = Boolean(user);
@@ -66,8 +68,10 @@ export function TwiggyApp() {
       const body = await api("/api/cart");
       setCart(normalizeCart(body));
       setCartError(null);
+      setCartStale(false);
     } catch (err) {
       setCartError(formatApiError(err, "GET /api/cart"));
+      setCartStale(true);
     }
   }, [user]);
 
@@ -93,11 +97,13 @@ export function TwiggyApp() {
       setUser(next);
       setMood(moodFromProfile(next.diet));
       setSessionError(null);
+      setSessionReady(true);
       return true;
     } catch (err) {
       if (getStoredToken()) {
         setSessionError(formatApiError(err, "GET /api/me"));
       }
+      setSessionReady(true);
       return false;
     }
   }, []);
@@ -274,6 +280,7 @@ export function TwiggyApp() {
     <CartPanel
       cart={cart}
       error={cartError}
+      stale={cartStale}
       busy={busy}
       onRefresh={() => void refreshCart()}
       onQuantity={(item, quantity) => void changeQuantity(item, quantity)}
@@ -305,7 +312,7 @@ export function TwiggyApp() {
       <RestaurantStage scene={scene} mood={mood} reducedMotion={reducedMotion} />
 
       <header
-        className={`relative z-20 flex items-start justify-between gap-2 px-3 py-3 ${
+        className={`relative z-20 grid gap-2 px-3 py-3 ${
           scene === "street" ? "text-white" : "text-foreground"
         }`}
       >
@@ -315,7 +322,7 @@ export function TwiggyApp() {
             A dusk dining room for careful orders
           </p>
         </div>
-        <div className="flex max-w-[60%] flex-wrap justify-end gap-2">
+        <div className="flex flex-wrap justify-start gap-2">
           {scene !== "table" ? (
             <>
               <Button type="button" className="h-10" onClick={() => enterRoom(false)}>
@@ -373,12 +380,15 @@ export function TwiggyApp() {
         <main className="relative z-20 mx-auto grid w-full max-w-6xl gap-3 px-3 pb-24 md:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)] md:pb-8">
           <div className="grid gap-3">
             {sessionError ? (
-              <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
-                {sessionError}
-              </p>
+              <div className="grid gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+                <p>{sessionError} Retry to load the session again.</p>
+                <Button type="button" variant="secondary" className="h-10" onClick={() => void refreshMe()}>
+                  Retry
+                </Button>
+              </div>
             ) : null}
             {!signedIn ? <AuthPanel onAuthed={(next) => void handleAuthed(next)} /> : null}
-            <div className="flex flex-wrap gap-2">
+            <div className="relative z-10 flex flex-wrap gap-2 pt-1">
               {(
                 [
                   ["default", "House lamps"],
@@ -431,7 +441,7 @@ export function TwiggyApp() {
               </TabsList>
               <TabsContent value="chat">
                 <ChatPanel
-                  disabled={!signedIn}
+                  disabled={!signedIn || !sessionReady}
                   onPreview={(next) => {
                     setPreview(next);
                     setCartOpen(false);

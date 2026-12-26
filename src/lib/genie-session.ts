@@ -10,6 +10,7 @@ export type GenieSession = {
   high_value_asked: boolean;
   last_question: string | null;
   messages: Array<{ role: "user" | "assistant"; content: string }>;
+  constraints: import("./genie-policy").SavedConstraints | null;
 };
 
 type SessionRow = {
@@ -20,6 +21,7 @@ type SessionRow = {
   high_value_asked: boolean | string;
   last_question: string | null;
   messages: unknown;
+  constraints: unknown;
 };
 
 function asMessages(value: unknown): GenieSession["messages"] {
@@ -68,6 +70,22 @@ function mapSession(row: SessionRow): GenieSession {
     high_value_asked: row.high_value_asked === true || row.high_value_asked === "t",
     last_question: row.last_question,
     messages: asMessages(row.messages),
+    constraints: asConstraints(row.constraints),
+  };
+}
+
+function asConstraints(value: unknown): GenieSession["constraints"] {
+  const preview = asPreview(value);
+  if (!preview) return null;
+  return {
+    dish: typeof preview.dish === "string" ? preview.dish : null,
+    cuisine: typeof preview.cuisine === "string" ? preview.cuisine : null,
+    maxPrice: typeof preview.maxPrice === "number" ? preview.maxPrice : null,
+    maxEta: typeof preview.maxEta === "number" ? preview.maxEta : null,
+    spiceMin: typeof preview.spiceMin === "number" ? preview.spiceMin : null,
+    spiceMax: typeof preview.spiceMax === "number" ? preview.spiceMax : null,
+    vegetarian: preview.vegetarian === true,
+    noPeanuts: preview.noPeanuts === true,
   };
 }
 
@@ -85,14 +103,15 @@ export async function loadGenieSession(userId: string): Promise<GenieSession> {
     high_value_asked: false,
     last_question: null,
     messages: [],
+    constraints: null,
   };
 }
 
 export async function saveGenieSession(session: GenieSession): Promise<void> {
   await query(
     `INSERT INTO genie_sessions (
-       user_id, confirmation_id, preview, awaiting, high_value_asked, last_question, messages, updated_at
-     ) VALUES ($1,$2,$3::jsonb,$4,$5,$6,$7::jsonb,NOW())
+       user_id, confirmation_id, preview, awaiting, high_value_asked, last_question, messages, constraints, updated_at
+     ) VALUES ($1,$2,$3::jsonb,$4,$5,$6,$7::jsonb,$8::jsonb,NOW())
      ON CONFLICT (user_id) DO UPDATE SET
        confirmation_id = EXCLUDED.confirmation_id,
        preview = EXCLUDED.preview,
@@ -100,6 +119,7 @@ export async function saveGenieSession(session: GenieSession): Promise<void> {
        high_value_asked = EXCLUDED.high_value_asked,
        last_question = EXCLUDED.last_question,
        messages = EXCLUDED.messages,
+       constraints = EXCLUDED.constraints,
        updated_at = NOW()`,
     [
       session.user_id,
@@ -109,6 +129,7 @@ export async function saveGenieSession(session: GenieSession): Promise<void> {
       session.high_value_asked,
       session.last_question,
       JSON.stringify(session.messages.slice(-24)),
+      session.constraints ? JSON.stringify(session.constraints) : null,
     ],
   );
 }

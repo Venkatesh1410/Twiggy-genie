@@ -51,7 +51,10 @@ function systemPrompt(user: UserProfile): string {
     "Ask one clarifying question when the dish, restaurant, quantity, or budget is missing and several safe options remain.",
     "Examples that must ask: \"something nice\", \"make it two\" with an empty cart, \"Spice House 7\".",
     "Act only when diet, allergens, city, and at least one of cuisine, dish, price, spice, or ETA are known.",
-    "When acting: search, add a safe dish, preview, then wait. Never place an order. You do not have a place_order tool.",
+    "When acting: search once, open at most 3 menus, add one safe dish, preview, then wait. Never place an order. You do not have a place_order tool.",
+    "Keep earlier constraints across turns. A better option must stay spicy if the user asked for spicy, and must not be a dessert.",
+    "Replace the current dish instead of adding a second copy. Summaries stay to 2 or 3 short sentences.",
+    "Reply with the dish, price, ETA, why it is safe, and: Reply yes to place.",
     "If nothing safe matches, refuse and offer the closest safe alternative with price and ETA. Do not add an unsafe dish.",
     "If the cart total is above 2000, say the exact total and ask once more.",
     "A plain yes is handled by the server, not by you.",
@@ -123,6 +126,7 @@ export async function runLlmTurn(input: {
       ];
       const usage: LlmUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
       let toolCalls = 0;
+      let menuCalls = 0;
 
       for (let step = 0; step < 8; step += 1) {
         const completion = await groqChat(model, messages, input.allowCartTools);
@@ -154,6 +158,17 @@ export async function runLlmTurn(input: {
             args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
           } catch {
             args = {};
+          }
+          if (name === "get_menu") {
+            menuCalls += 1;
+            if (menuCalls > 3) {
+              messages.push({
+                role: "tool",
+                tool_call_id: call.id,
+                content: "Menu limit reached. Rank from the menus already opened. Do not open another menu.",
+              });
+              continue;
+            }
           }
           if (name === "place_order") {
             messages.push({

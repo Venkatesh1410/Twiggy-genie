@@ -9,6 +9,7 @@ import type { CartItem, CartState } from "@/components/genie/types";
 export function CartPanel({
   cart,
   error,
+  stale,
   busy,
   onRefresh,
   onQuantity,
@@ -17,6 +18,7 @@ export function CartPanel({
 }: {
   cart: CartState;
   error?: string | null;
+  stale?: boolean;
   busy?: boolean;
   onRefresh: () => void;
   onQuantity: (item: CartItem, quantity: number) => void;
@@ -37,11 +39,17 @@ export function CartPanel({
       </CardHeader>
       <CardContent className="grid gap-3">
         {error ? (
-          <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
-            {error}
-          </p>
+          <div className="grid gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+            <p>{error} The cart below is not current. Retry to load it again.</p>
+            <Button type="button" variant="secondary" className="h-10" onClick={onRefresh}>
+              Retry
+            </Button>
+          </div>
         ) : null}
-        {cart.items.length === 0 ? (
+        {stale ? (
+          <p className="text-sm text-muted-foreground">Cart refresh failed. Retry before you trust these items.</p>
+        ) : null}
+        {stale ? null : cart.items.length === 0 ? (
           <p className="text-sm text-muted-foreground">
             The cart is empty. Ask Genie or add a dish from the menu.
           </p>
@@ -103,7 +111,7 @@ export function CartPanel({
         <div className="flex items-center justify-between text-sm">
           <span>Total</span>
           <strong>
-            <Rupee value={total} />
+            {stale ? "—" : <Rupee value={total} />}
           </strong>
         </div>
         {typeof cart.eta === "number" ? (
@@ -111,7 +119,7 @@ export function CartPanel({
         ) : (
           <p className="text-sm text-muted-foreground">ETA appears after preview.</p>
         )}
-        <Button type="button" className="h-10" onClick={onPreview} disabled={busy || cart.items.length === 0}>
+        <Button type="button" className="h-10" onClick={onPreview} disabled={busy || stale || cart.items.length === 0}>
           Preview order
         </Button>
       </CardContent>

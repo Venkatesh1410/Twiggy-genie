@@ -11,28 +11,17 @@ import { EXAMPLE_PROMPT, type ChatMessage, type PreviewState, type ToolTrace } f
 function TraceReceipt({ traces }: { traces: ToolTrace[] }) {
   if (traces.length === 0) return null;
   return (
-    <ol className="mt-2 grid gap-2 rounded-lg bg-muted/70 p-2 text-xs">
-      {traces.map((trace) => (
-        <li key={`${trace.id}-${trace.status}`}>
-          <details>
-            <summary className="cursor-pointer font-medium">
-              Tool · {trace.name} · {trace.status}
-              {typeof trace.result === "string" ? ` · ${trace.result}` : ""}
-            </summary>
-            {trace.args ? (
-              <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono">
-                {JSON.stringify(trace.args, null, 2)}
-              </pre>
-            ) : null}
-            {trace.result && typeof trace.result !== "string" ? (
-              <pre className="mt-1 overflow-x-auto whitespace-pre-wrap font-mono">
-                {JSON.stringify(trace.result, null, 2)}
-              </pre>
-            ) : null}
-          </details>
-        </li>
-      ))}
-    </ol>
+    <details className="mt-2 rounded-lg bg-muted/70 p-2 text-xs">
+      <summary className="cursor-pointer font-medium">What Genie checked</summary>
+      <ol className="mt-2 grid gap-2">
+        {traces.map((trace) => (
+          <li key={`${trace.id}-${trace.status}`}>
+            {trace.name} · {trace.status}
+            {typeof trace.result === "string" ? ` · ${trace.result}` : ""}
+          </li>
+        ))}
+      </ol>
+    </details>
   );
 }
 
