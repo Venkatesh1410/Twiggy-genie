@@ -231,6 +231,61 @@ describe("Twiggy MCP", { timeout: 120000 }, () => {
     });
   });
 
+  test("unknown dish ids, restaurant ids, and names return not found", async () => {
+    const { token } = await createUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
+    await withClient(token, async (client) => {
+      const missingMenu = (await client.callTool({
+        name: "get_menu",
+        arguments: { restaurant_id: "R999" },
+      })) as ToolResult;
+      assert.equal(missingMenu.isError, true);
+      assert.match(toolText(missingMenu), /Restaurant R999 was not found/);
+
+      const missingNameMenu = (await client.callTool({
+        name: "get_menu",
+        arguments: { restaurant_id: "Spice House 7" },
+      })) as ToolResult;
+      assert.equal(missingNameMenu.isError, true);
+      assert.match(toolText(missingNameMenu), /Restaurant Spice House 7 was not found/);
+
+      const missingDish = (await client.callTool({
+        name: "add_to_cart",
+        arguments: { dish_id: "D9999" },
+      })) as ToolResult;
+      assert.equal(missingDish.isError, true);
+      assert.match(toolText(missingDish), /Dish D9999 was not found/);
+
+      const missingDishName = (await client.callTool({
+        name: "add_to_cart",
+        arguments: { dish_id: "Unicorn Curry" },
+      })) as ToolResult;
+      assert.equal(missingDishName.isError, true);
+      assert.match(toolText(missingDishName), /Dish Unicorn Curry was not found/);
+
+      const missingSearch = (await client.callTool({
+        name: "search_restaurants",
+        arguments: { query: "Spice House 7" },
+      })) as ToolResult;
+      assert.equal(missingSearch.isError, undefined);
+      const payload = structured(missingSearch);
+      assert.equal(payload.matched, false);
+      assert.equal(payload.count, 0);
+      assert.deepEqual(payload.restaurants, []);
+
+      const missingId = (await client.callTool({
+        name: "search_restaurants",
+        arguments: { restaurant_id: "R999" },
+      })) as ToolResult;
+      assert.equal(missingId.isError, undefined);
+      const idPayload = structured(missingId);
+      assert.equal(idPayload.matched, false);
+      assert.equal((idPayload.restaurants as unknown[]).length, 0);
+
+      const cart = structured((await client.callTool({ name: "view_cart", arguments: {} })) as ToolResult);
+      assert.equal(((cart.cart as { items: unknown[] }).items).length, 0);
+    });
+  });
+
   test("add_to_cart D0001 works only if safe", async () => {
     const safe = await createUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
     await withClient(safe.token, async (client) => {
@@ -342,6 +397,26 @@ describe("Twiggy MCP", { timeout: 120000 }, () => {
     });
   });
 
+  test("saved budget blocks an over-budget MCP add", async () => {
+    const { token } = await createUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      budget: 300,
+    });
+    await withClient(token, async (client) => {
+      const result = (await client.callTool({
+        name: "add_to_cart",
+        arguments: { dish_id: "D0001" },
+      })) as ToolResult;
+      assert.equal(result.isError, true);
+      assert.match(toolText(result), /budget/);
+      const cart = structured((await client.callTool({ name: "view_cart", arguments: {} })) as ToolResult);
+      const items = ((cart.cart as { items?: unknown[] } | undefined)?.items ?? cart.items ?? []) as unknown[];
+      assert.equal(items.length, 0);
+    });
+  });
+
   test("closed restaurant is blocked", async () => {
     const { token } = await createUser({
       diet: "nonveg",
@@ -389,8 +464,8 @@ describe("Twiggy MCP", { timeout: 120000 }, () => {
   });
 
   test("reused, wrong-user, and stale cart confirmation ids fail", async () => {
-    const userA = await createUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
-    const userB = await createUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
+    const userA = await createUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 800 });
+    const userB = await createUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 800 });
 
     const confirmationId = await withClient(userA.token, async (client) => {
       await client.callTool({ name: "add_to_cart", arguments: { dish_id: "D0001" } });

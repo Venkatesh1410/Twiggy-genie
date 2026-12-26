@@ -1,6 +1,9 @@
 import { getCart } from "./commerce";
 import {
+  DISH_NOT_IN_CATALOGUE,
   HIGH_VALUE_LIMIT,
+  PLANNER_ANSWERING,
+  RESTAURANT_NOT_IN_CATALOGUE,
   cartFitsRequest,
   constraintsFrom,
   hasFreshConstraints,
@@ -16,6 +19,7 @@ import {
 import { estimateGroqCostUsd, llmEnabled, runLlmTurn, type LlmUsage } from "./genie-llm";
 import {
   answerStatusQuestion,
+  catalogueMissReply,
   emitTool,
   pendingConfirmationReply,
   previewAndWait,
@@ -87,6 +91,14 @@ export async function runGenieTurn(input: {
     await mcp.open();
     const cartResult = await mcp.call("view_cart", {});
     const cart = cartResult.cart ?? (await getCart(input.user));
+    const openingParsed = parseRequest(input.message, input.user);
+    const catalogueMiss =
+      !isPlainYes(input.message) &&
+      !isStatusQuestion(input.message) &&
+      !profileConflict(openingParsed, input.user).conflict &&
+      !isAmbiguousAck(input.message)
+        ? await catalogueMissForTurn(mcp, countingEmit, input.message, input.user)
+        : null;
 
     if (session.awaiting === "yes" && isPlainYes(input.message) && session.confirmation_id) {
       text = await placeStoredOrder(mcp, countingEmit, session.confirmation_id);
@@ -115,6 +127,9 @@ export async function runGenieTurn(input: {
       const live = viewed.cart ?? cart;
       text = pendingConfirmationReply(live, input.user, session.preview, session.awaiting);
       // okay is not a new order and is not a plain yes. Keep the pending cart and confirmation.
+    } else if (catalogueMiss) {
+      text = catalogueMiss;
+      // Missing catalogue dishes or restaurants do not change the cart.
     } else if (isYesBut(input.message) || (session.awaiting && !isPlainYes(input.message))) {
       const parsed = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
       if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest) {
@@ -258,7 +273,13 @@ export async function runGenieTurn(input: {
     const rawParsed = parseRequest(input.message, input.user);
     const latest = mergeConstraints(rawParsed, session.constraints);
     const conflicted = profileConflict(rawParsed, input.user).conflict;
-    if (rawParsed.wantsStatus || isStatusQuestion(input.message) || conflicted || isAmbiguousAck(input.message)) {
+    if (
+      rawParsed.wantsStatus ||
+      isStatusQuestion(input.message) ||
+      conflicted ||
+      isAmbiguousAck(input.message) ||
+      Boolean(catalogueMiss)
+    ) {
       // Keep the saved spicy, diet, allergen, budget, and ETA limits.
     } else if (!rawParsed.wantsBetter && !rawParsed.wantsSummary && !rawParsed.wantsBest) {
       if (hasFreshConstraints(rawParsed) || !session.constraints) {
@@ -274,6 +295,7 @@ export async function runGenieTurn(input: {
       };
     }
     text = shortenReply(text);
+    if (fallback) text = withPlannerAnswering(text);
     session.messages.push({ role: "user", content: input.message });
     session.messages.push({ role: "assistant", content: text });
     session.last_question = text.includes("?") ? text : session.last_question;
@@ -306,6 +328,27 @@ export async function runGenieTurn(input: {
   } finally {
     await mcp.close();
   }
+}
+
+async function catalogueMissForTurn(
+  mcp: GenieMcpSession,
+  emit: (event: GenieEvent) => void,
+  message: string,
+  user: UserProfile,
+): Promise<string | null> {
+  const parsed = parseRequest(message, user);
+  if (!parsed.dish && !parsed.restaurantQuery) return null;
+  if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest || parsed.wantsStatus) return null;
+  return catalogueMissReply({ mcp, emit, parsed });
+}
+
+function isExactCatalogueRefusal(text: string): boolean {
+  return text === DISH_NOT_IN_CATALOGUE || text === RESTAURANT_NOT_IN_CATALOGUE;
+}
+
+function withPlannerAnswering(text: string): string {
+  if (!text || isExactCatalogueRefusal(text) || text.includes(PLANNER_ANSWERING)) return text;
+  return `${text} ${PLANNER_ANSWERING}`;
 }
 
 async function runSafeLlm(
@@ -375,9 +418,13 @@ function shortenReply(text: string): string {
     .replace(/\s*Expected delivery(?: uses scored ETA)? \d+ min\.\s*/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+  if (isExactCatalogueRefusal(cleaned)) return cleaned;
   const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
   if (sentences.length <= 2) return cleaned;
   if (cleaned.includes("?")) return cleaned;
+  if (cleaned.includes(DISH_NOT_IN_CATALOGUE) || cleaned.includes(RESTAURANT_NOT_IN_CATALOGUE)) {
+    return cleaned;
+  }
   return sentences.slice(0, 2).join(" ");
 }
 

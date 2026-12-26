@@ -190,8 +190,9 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
       message: "these messages look too big....summarize and tell the best option",
     });
     assert.equal(summary.placed, false);
-    const summarySentences = summary.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const summarySentences = spokenSentences(summary.text);
     assert.ok(summarySentences.length >= 1 && summarySentences.length <= 2);
+    assert.match(summary.text, /planner is answering/i);
     assert.match(summary.text, /scored ETA \d+/i);
     assert.doesNotMatch(summary.text, /OpenRouteService|Road lookup was unavailable|Kitchen \d+ min/);
     const summaryCart = await commerce.getCart(user);
@@ -250,8 +251,9 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.ok(etaCart.map_proof);
     assert.equal(etaCart.map_proof?.scored_eta_minutes, firstEta);
     assert.match(etaTurn.text, /scored ETA \d+/i);
-    const etaSentences = etaTurn.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const etaSentences = spokenSentences(etaTurn.text);
     assert.ok(etaSentences.length <= 2);
+    assert.match(etaTurn.text, /planner is answering/i);
     assert.doesNotMatch(etaTurn.text, /OpenRouteService|Road lookup was unavailable|Kitchen \d+ min/);
     const mutating = etaTurn.events.filter(
       (event) =>
@@ -293,8 +295,9 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.match(trackTurn.text, new RegExp(orders[0]!.id));
     assert.match(trackTurn.text, /PLACED|ACCEPTED|PREPARING|OUT_FOR_DELIVERY|DELIVERED/);
     assert.match(trackTurn.text, /scored ETA \d+/i);
-    const trackSentences = trackTurn.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+    const trackSentences = spokenSentences(trackTurn.text);
     assert.ok(trackSentences.length <= 2);
+    assert.match(trackTurn.text, /planner is answering/i);
     const cart = await commerce.getCart(user);
     assert.equal(cart.items.length, 0);
     const searches = trackTurn.events.filter(
@@ -559,8 +562,16 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     );
   }
 
+  function spokenText(text: string) {
+    return text.replace(/\s*The planner is answering\./gi, "").trim();
+  }
+
+  function spokenSentences(text: string) {
+    return spokenText(text).split(/(?<=[.!?])\s+/).filter(Boolean);
+  }
+
   function sentenceCount(text: string) {
-    return text.split(/(?<=[.!?])\s+/).filter(Boolean).length;
+    return spokenSentences(text).length;
   }
 
   test("a profile conflict refuses and leaves the cart unchanged", async () => {
@@ -586,6 +597,8 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.match(turn.text, /Mumbai/);
     assert.match(turn.text, /non-veg|non vegetarian|non-vegetarian/i);
     assert.match(turn.text, /profile/i);
+    assert.match(turn.text, /wants to help/i);
+    assert.match(turn.text, /planner is answering/i);
     assert.doesNotMatch(turn.text, /Masala Dosa|Sweet Corner/i);
     assert.equal(mutatingCalls(turn).length, 0);
     const after = await commerce.getCart(user);
@@ -614,6 +627,8 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
       assert.equal(turn.placed, false);
       assert.match(turn.text, /vegetarian/i);
       assert.match(turn.text, /non-veg|non veg|profile/i);
+      assert.match(turn.text, /wants to help with a vegetarian dish/i);
+      assert.match(turn.text, /planner is answering/i);
       assert.equal(mutatingCalls(turn).length, 0);
       const cart = await commerce.getCart(user);
       assert.equal(cart.items[0]?.dish_id, before.items[0]?.dish_id);
@@ -654,6 +669,7 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.match(turn.text, /scored ETA \d+/i);
     assert.match(turn.text, new RegExp(`total ₹${cart.total}`, "i"));
     assert.ok(sentenceCount(turn.text) <= 2);
+    assert.match(turn.text, /planner is answering/i);
     assert.doesNotMatch(turn.text, /OpenRouteService|Road lookup was unavailable|Kitchen \d+ min/);
     assert.doesNotMatch(turn.text, /vegetarian, no peanuts/i);
   });
@@ -737,5 +753,80 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
   test("Groq uses openai/gpt-oss-120b only", async () => {
     const llm = await import("../src/lib/genie-llm");
     assert.deepEqual(llm.configuredModels(), ["openai/gpt-oss-120b"]);
+  });
+
+  test("a missing dish uses the exact catalogue refusal and leaves the cart unchanged", async () => {
+    const { user } = await freshUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 400,
+    });
+    await genie.runGenieTurn({
+      user,
+      message: "I want a spicy vegetarian dish under 300 rupees in 30 minutes, no peanuts",
+    });
+    const before = await commerce.getCart(user);
+    assert.equal(before.items.length, 1);
+    const turn = await genie.runGenieTurn({ user, message: "I want sushi" });
+    assert.equal(turn.placed, false);
+    assert.equal(
+      turn.text,
+      "That dish is not in the Twiggy Genie catalogue. I want to help. I can find the closest safe dish that is in the catalogue.",
+    );
+    const after = await commerce.getCart(user);
+    assert.equal(after.items[0]?.dish_id, before.items[0]?.dish_id);
+    assert.equal(after.items[0]?.quantity, before.items[0]?.quantity);
+    assert.equal(after.total, before.total);
+    const orders = await commerce.listOrders(user);
+    assert.equal(orders.length, 0);
+    const menus = turn.events.filter((event) => event.type === "tool_call" && event.name === "get_menu");
+    assert.ok(menus.length <= 3);
+  });
+
+  test("a missing restaurant uses the exact catalogue refusal and leaves the cart unchanged", async () => {
+    const { user } = await freshUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 400,
+    });
+    await genie.runGenieTurn({
+      user,
+      message: "a vegetarian dinner under 350",
+    });
+    const before = await commerce.getCart(user);
+    assert.ok(before.items.length > 0);
+    const turn = await genie.runGenieTurn({
+      user,
+      message: "order from Spice House 7, whatever they recommend",
+    });
+    assert.equal(turn.placed, false);
+    assert.equal(
+      turn.text,
+      "That restaurant is not in the Twiggy Genie catalogue. I want to help. Tell me another restaurant or dish.",
+    );
+    const after = await commerce.getCart(user);
+    assert.equal(after.items[0]?.dish_id, before.items[0]?.dish_id);
+    assert.equal(after.total, before.total);
+    assert.notEqual(after.restaurant_id, "R007");
+  });
+
+  test("when Groq is unavailable the planner answers and says so", async () => {
+    const { user } = await freshUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 400,
+    });
+    const turn = await genie.runGenieTurn({
+      user,
+      message: "I want a spicy vegetarian dish under 300 rupees in 30 minutes, no peanuts",
+    });
+    assert.equal(turn.placed, false);
+    assert.equal(turn.fallback, true);
+    assert.equal(turn.model, "deterministic-planner");
+    assert.match(turn.text, /The planner is answering\./);
+    assert.match(turn.text, /Reply yes to place/);
   });
 });

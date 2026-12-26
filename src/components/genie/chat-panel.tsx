@@ -1,25 +1,78 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Textarea } from "@/components/ui/textarea";
-import { formatApiError, streamChat } from "@/components/genie/api";
-import { EXAMPLE_PROMPT, type ChatMessage, type PreviewState, type ToolTrace } from "@/components/genie/types";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { formatApiError, normalizeCart, normalizePreview, streamChat } from "@/components/genie/api";
+import { GenieDishCard, type GenieDishFacts } from "@/components/genie/genie-dish-card";
+import { EXAMPLE_PROMPT, type CartState, type ChatMessage, type PreviewState, type ToolTrace } from "@/components/genie/types";
+import { asMapProof } from "@/lib/map-proof-types";
+
+const CREAM = "#F6EFE4";
+const BROWN = "#3A2418";
+const SAFFRON = "#E36A2C";
+const TERRACOTTA = "#C4512A";
+const MUTED_SAFFRON = "#E08A3C";
+const FONT = '"Plus Jakarta Sans", var(--font-plus-jakarta), ui-sans-serif, sans-serif';
+const PHOTOS = ["/food/table.jpg", "/food/curry.jpg", "/food/dosa.jpg"] as const;
 
 export function isRefusalReply(text: string) {
-  return /I could not|I will not|Nothing safe matched|cannot take orders|cannot add|on the user allergen list|is closed|not jain_friendly|could not place|could not add|could not find a safe|could not find a dish|could not find a restaurant|could not switch|saved profile|change your profile|order within the saved profile|Ask for a vegetarian dish/i.test(
+  return /I could not|I will not|I won't|I cannot (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|I can't (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|Nothing safe matched|cannot take orders|cannot add|on the user allergen list|is closed|not jain_friendly|could not place|could not add|could not find a safe|could not find a dish|could not find a restaurant|could not switch|saved profile|change your profile|order within the saved profile|Ask for a vegetarian dish|catalogue is (?:missing|empty|unavailable|not loaded|not ready)|catalogue (?:missing|unavailable|could not be loaded)|not in the (?:Twiggy Genie )?catalogue|not in the Twiggy Genie catalogue|no (?:dish|dishes|restaurant|restaurants|kitchen|kitchens) in the catalogue|catalogue has no|kitchens? (?:are|is) (?:missing|unavailable|not loaded)|order within the profile|Genie wants to help with a vegetarian dish|I (?:must|have to) refuse|isn't safe|is not safe|not safe for|does not fit|doesn't fit|I won't bring|I can't bring|I cannot bring|leave the cart (?:as|unchanged)|cart (?:stays|was left) unchanged|stays off the table|I have to say no/i.test(
     text,
   );
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function asNumber(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+function asStringList(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  return value.filter((item): item is string => typeof item === "string");
+}
+
+function parseMaybeJson(value: unknown): unknown {
+  if (typeof value !== "string") return value;
+  const trimmed = value.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return value;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return value;
+  }
 }
 
 function TraceReceipt({ traces }: { traces: ToolTrace[] }) {
   if (traces.length === 0) return null;
   return (
-    <details className="mt-2 border-t border-[#E0B15A]/25 pt-2 text-xs">
-      <summary className="cursor-pointer font-medium tracking-wide">What Genie checked</summary>
-      <ol className="mt-2 grid gap-2">
+    <details
+      style={{
+        marginTop: "0.55rem",
+        borderTop: `1px solid color-mix(in srgb, ${SAFFRON} 22%, ${CREAM})`,
+        paddingTop: "0.2rem",
+        color: BROWN,
+      }}
+    >
+      <summary
+        style={{
+          cursor: "pointer",
+          fontWeight: 600,
+          minHeight: 44,
+          display: "flex",
+          alignItems: "center",
+        }}
+      >
+        What Genie checked
+      </summary>
+      <ol style={{ margin: "0.35rem 0 0.4rem", paddingLeft: "1.15rem", display: "grid", gap: "0.4rem" }}>
         {traces.map((trace) => (
           <li key={`${trace.id}-${trace.status}`}>
             {trace.name} · {trace.status}
@@ -52,12 +105,10 @@ function shortGenieReply(text: string) {
   );
   const cleaned = stripDeliveryProof(raw);
   if (!cleaned) {
-    return hadProof ? "The dish card holds the kitchen time, road, and OpenStreetMap proof." : raw;
+    return hadProof ? "The dish card holds the kitchen time, road, and delivery proof." : raw;
   }
   const withCard =
-    hadProof && !/dish card/i.test(cleaned)
-      ? `${cleaned} Proof is on the dish card.`
-      : cleaned;
+    hadProof && !/dish card/i.test(cleaned) ? `${cleaned} Proof is on the dish card.` : cleaned;
   if (withCard.length <= 220) return withCard;
   const sentences = withCard.match(/(?:[^.!?]|\.\d)+[.!?]+(?:\s|$)/g);
   if (sentences && sentences.length > 0) {
@@ -67,6 +118,174 @@ function shortGenieReply(text: string) {
     }
   }
   return `${withCard.slice(0, 200).trim()}… Details are on the dish card.`;
+}
+
+function rawItemsFrom(source: unknown): Record<string, unknown>[] {
+  const rec = asRecord(source);
+  if (!rec) return [];
+  const nested = asRecord(rec.cart) ?? rec;
+  const list = Array.isArray(nested.items)
+    ? nested.items
+    : Array.isArray(rec.items)
+      ? rec.items
+      : [];
+  return list.flatMap((row) => {
+    const item = asRecord(row);
+    return item ? [item] : [];
+  });
+}
+
+function factsFromItem(
+  item: Record<string, unknown> | null,
+  extras: {
+    restaurant?: string | null;
+    mapProof?: ReturnType<typeof asMapProof>;
+  },
+): GenieDishFacts | null {
+  if (!item && !extras.restaurant && !extras.mapProof) return null;
+  const dish = asRecord(item?.dish);
+  const name = asString(item?.name) ?? asString(dish?.name);
+  const restaurant =
+    asString(item?.restaurant_name) ??
+    asString(asRecord(item?.restaurant)?.name) ??
+    extras.restaurant ??
+    null;
+  const price = asNumber(item?.price) ?? asNumber(item?.unit_price) ?? asNumber(dish?.price);
+  const quantity = asNumber(item?.quantity);
+  const diet = asString(item?.veg_type) ?? asString(dish?.veg_type);
+  const allergens = asStringList(item?.allergens) ?? asStringList(dish?.allergens);
+  const proof = extras.mapProof;
+  const kitchenMinutes =
+    (proof && typeof proof.prep_minutes === "number" ? proof.prep_minutes : null) ??
+    asNumber(item?.prep_minutes) ??
+    asNumber(dish?.prep_minutes);
+  const roadOk = Boolean(
+    proof?.road_lookup_available && proof.road_km != null && proof.road_minutes != null,
+  );
+  const roadMinutes = roadOk ? proof?.road_minutes ?? null : null;
+  const expectedDeliveryMinutes =
+    proof && typeof proof.expected_delivery_minutes === "number"
+      ? proof.expected_delivery_minutes
+      : null;
+
+  if (!name && !restaurant && price == null && !diet && allergens == null && kitchenMinutes == null) {
+    return null;
+  }
+
+  return {
+    name,
+    restaurant,
+    price,
+    quantity,
+    diet,
+    allergens,
+    kitchenMinutes,
+    roadMinutes,
+    expectedDeliveryMinutes,
+  };
+}
+
+function factsFromPreview(preview: PreviewState | null): GenieDishFacts | null {
+  if (!preview) return null;
+  const rawItems = rawItemsFrom(preview.raw);
+  const rawFirst = rawItems[0] ?? null;
+  const normalized = preview.items[0];
+  const merged: Record<string, unknown> | null = rawFirst
+    ? { ...normalized, ...rawFirst }
+    : normalized
+      ? {
+          name: normalized.name,
+          restaurant_name: normalized.restaurant_name,
+          price: normalized.price,
+          quantity: normalized.quantity,
+          veg_type: normalized.veg_type,
+          allergens: normalized.allergens,
+        }
+      : null;
+  const raw = asRecord(preview.raw);
+  const proof = preview.map_proof ?? asMapProof(raw?.map_proof);
+  return factsFromItem(merged, {
+    restaurant: preview.restaurant_name ?? asString(raw?.restaurant_name),
+    mapProof: proof,
+  });
+}
+
+function factsFromCart(cart: CartState | null): GenieDishFacts | null {
+  if (!cart || cart.items.length === 0) return null;
+  const item = cart.items[0];
+  return factsFromItem(
+    {
+      name: item.name,
+      restaurant_name: item.restaurant_name,
+      price: item.price,
+      quantity: item.quantity,
+      veg_type: item.veg_type,
+      allergens: item.allergens,
+    },
+    {
+      restaurant: item.restaurant_name ?? null,
+      mapProof: cart.map_proof ?? null,
+    },
+  );
+}
+
+function factsFromTraces(traces: ToolTrace[]): GenieDishFacts | null {
+  for (const trace of [...traces].reverse()) {
+    const parsed = parseMaybeJson(trace.result);
+    const rec = asRecord(parsed);
+    if (!rec) continue;
+    if (trace.name === "preview_order" || rec.confirmation_id || rec.map_proof) {
+      const preview = normalizePreview(rec.preview ?? rec);
+      const facts = factsFromPreview(preview);
+      if (facts) return facts;
+    }
+    if (
+      trace.name === "add_to_cart" ||
+      trace.name === "view_cart" ||
+      trace.name === "update_cart" ||
+      rec.cart ||
+      Array.isArray(rec.items)
+    ) {
+      const cart = normalizeCart(rec.cart ?? rec);
+      const facts = factsFromCart(cart);
+      if (facts) {
+        const rawItems = rawItemsFrom(rec.cart ?? rec);
+        if (rawItems[0]) {
+          return (
+            factsFromItem(rawItems[0], {
+              restaurant: facts.restaurant,
+              mapProof: cart.map_proof ?? null,
+            }) ?? facts
+          );
+        }
+        return facts;
+      }
+    }
+  }
+  return null;
+}
+
+function mergeFacts(primary: GenieDishFacts | null, fallback: GenieDishFacts | null): GenieDishFacts | null {
+  if (!primary) return fallback;
+  if (!fallback) return primary;
+  return {
+    name: primary.name ?? fallback.name,
+    restaurant: primary.restaurant ?? fallback.restaurant,
+    price: primary.price ?? fallback.price,
+    quantity: primary.quantity ?? fallback.quantity,
+    diet: primary.diet ?? fallback.diet,
+    allergens: primary.allergens ?? fallback.allergens,
+    kitchenMinutes: primary.kitchenMinutes ?? fallback.kitchenMinutes,
+    roadMinutes: primary.roadMinutes ?? fallback.roadMinutes,
+    expectedDeliveryMinutes: primary.expectedDeliveryMinutes ?? fallback.expectedDeliveryMinutes,
+  };
+}
+
+function plannerIsAnswering(message: ChatMessage | undefined, healthPlanner: boolean) {
+  if (healthPlanner) return true;
+  if (!message) return false;
+  if (message.fallback) return true;
+  return Boolean(message.model && /planner|fallback/i.test(message.model));
 }
 
 export function ChatPanel({
@@ -89,24 +308,75 @@ export function ChatPanel({
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<PreviewState | null>(null);
+  const [cartFacts, setCartFacts] = useState<GenieDishFacts | null>(null);
+  const [healthPlanner, setHealthPlanner] = useState(false);
+  const [photoIndex, setPhotoIndex] = useState(0);
+  const [photoFailed, setPhotoFailed] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "hello",
       role: "genie",
-      text: "Namaste. Tell me the craving, budget, and anything you cannot eat. I will show the cart and wait for your Yes.",
+      text: "Tell me the craving, the budget, and anything you cannot eat. I will bring a safe plate and wait for your Yes.",
     },
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const dishRef = useRef<HTMLDivElement>(null);
+  const yesRef = useRef<HTMLButtonElement>(null);
   const lastGenie = [...messages].reverse().find((message) => message.role === "genie" && message.text);
   const refused = Boolean(lastGenie && isRefusalReply(lastGenie.text));
+  const traces = messages.flatMap((message) => message.traces ?? []);
+  const dishFacts = refused
+    ? null
+    : mergeFacts(factsFromPreview(preview), mergeFacts(factsFromTraces(traces), cartFacts));
+  const showDishCard = Boolean(dishFacts && !busy && !refused && (preview || cartFacts || traces.length > 0));
+  const empty = messages.length <= 1 && !busy && !error;
+  const plannerNote = plannerIsAnswering(lastGenie, healthPlanner);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
-  }, [messages, busy]);
+    if (showDishCard && yesRef.current) {
+      const log = yesRef.current.closest(".genie-log");
+      if (log instanceof HTMLElement) {
+        const logBox = log.getBoundingClientRect();
+        const yesBox = yesRef.current.getBoundingClientRect();
+        const card = dishRef.current;
+        if (card) {
+          const cardBox = card.getBoundingClientRect();
+          log.scrollTop += cardBox.top - logBox.top - 8;
+        } else {
+          log.scrollTop += yesBox.bottom - logBox.bottom + 12;
+        }
+      } else {
+        yesRef.current.scrollIntoView({ block: "center" });
+      }
+    } else {
+      bottomRef.current?.scrollIntoView({ block: "end" });
+    }
+  }, [messages, busy, showDishCard]);
 
   useEffect(() => {
     onBusyChange?.(busy);
   }, [busy, onBusyChange]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/api/health")
+      .then(async (res) => {
+        const body = (await res.json()) as { groq?: boolean; model?: string; fallback?: boolean };
+        if (cancelled) return;
+        const planner =
+          body.groq === false ||
+          body.fallback === true ||
+          (typeof body.model === "string" && /planner|fallback/i.test(body.model));
+        setHealthPlanner(planner);
+      })
+      .catch(() => {
+        /* health is optional metadata */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function send(text: string) {
     const message = text.trim();
@@ -116,6 +386,8 @@ export function ChatPanel({
     setBusy(true);
     onPhaseChange?.("searching");
     setError(null);
+    setPreview(null);
+    setCartFacts(null);
     const userMessage: ChatMessage = {
       id: `u-${Date.now()}`,
       role: "user",
@@ -123,6 +395,7 @@ export function ChatPanel({
     };
     const genieId = `g-${Date.now()}`;
     let streamed = "";
+    let latestPreview: PreviewState | null = null;
     setMessages((current) => [
       ...current,
       userMessage,
@@ -152,17 +425,32 @@ export function ChatPanel({
           setMessages((current) =>
             current.map((item) => {
               if (item.id !== genieId) return item;
-              const traces = [...(item.traces ?? [])];
-              const index = traces.findIndex((entry) => entry.id === trace.id);
-              if (index >= 0) traces[index] = { ...traces[index], ...trace };
-              else traces.push(trace);
-              return { ...item, traces };
+              const tracesForItem = [...(item.traces ?? [])];
+              const index = tracesForItem.findIndex((entry) => entry.id === trace.id);
+              if (index >= 0) tracesForItem[index] = { ...tracesForItem[index], ...trace };
+              else tracesForItem.push(trace);
+              return { ...item, traces: tracesForItem };
             }),
           );
+          const parsed = parseMaybeJson(trace.result);
+          const rec = asRecord(parsed);
+          if (rec && (trace.name === "preview_order" || rec.confirmation_id || rec.map_proof)) {
+            const next = normalizePreview(rec.preview ?? rec);
+            if (next) {
+              latestPreview = next;
+              setPreview(next);
+            }
+          }
+          if (rec && (rec.cart || Array.isArray(rec.items))) {
+            const cart = normalizeCart(rec.cart ?? rec);
+            const facts = factsFromCart(cart);
+            if (facts) setCartFacts(facts);
+          }
         },
-        onPreview: (preview) => {
+        onPreview: (next) => {
+          latestPreview = next;
+          setPreview(next);
           onPhaseChange?.("plating");
-          onPreview?.(preview);
         },
         onDone: (info) => {
           setMessages((current) =>
@@ -181,7 +469,14 @@ export function ChatPanel({
           item.id === genieId && !item.text ? { ...item, text: finished } : item,
         ),
       );
+      if (isRefusalReply(finished)) {
+        setPreview(null);
+        setCartFacts(null);
+      } else if (latestPreview) {
+        setPreview(latestPreview);
+      }
       onGenieReply?.(finished);
+      setBusy(false);
       await onAfterTurn?.(finished);
     } catch (err) {
       const messageText = formatApiError(err, "POST /api/chat");
@@ -197,100 +492,343 @@ export function ChatPanel({
     }
   }
 
+  function confirmDish() {
+    if (!preview) return;
+    onPreview?.(preview);
+  }
+
+  const photoSrc = photoFailed ? null : PHOTOS[Math.min(photoIndex, PHOTOS.length - 1)];
+
+  const shell: CSSProperties = {
+    position: "relative",
+    display: "flex",
+    flexDirection: "column",
+    minHeight: "min(calc(100dvh - 12.5rem), 48rem)",
+    maxHeight: "calc(100dvh - 11.5rem)",
+    overflow: "hidden",
+    borderRadius: "1.55rem",
+    background: CREAM,
+    color: BROWN,
+    fontFamily: FONT,
+    boxShadow: "0 22px 48px rgb(58 36 24 / 16%)",
+  };
+
+  const noteCard: CSSProperties = {
+    margin: 0,
+    padding: "0.8rem 0.95rem",
+    borderRadius: "1.2rem",
+    background: "rgb(246 239 228 / 90%)",
+    color: BROWN,
+    boxShadow: "0 10px 24px rgb(58 36 24 / 12%)",
+    backdropFilter: "blur(10px)",
+  };
+
   return (
-    <Card className="twiggy-panel flex h-full min-h-[22rem] flex-col">
-      <CardHeader>
-        <p className="twiggy-kicker">Genie chat</p>
-        <CardTitle className="text-3xl font-bold tracking-tight text-white">Ask for dinner</CardTitle>
-      </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col gap-4">
+    <section className="genie-screen" style={shell} aria-label="Genie">
+      <style>{`
+        .genie-screen, .genie-screen * { font-family: ${FONT}; }
+        .genie-screen button, .genie-screen textarea, .genie-screen summary { min-height: 44px; }
+        .genie-log { scrollbar-width: thin; }
+        @media (max-width: 767px) {
+          .genie-screen {
+            min-height: 0 !important;
+            height: calc(100dvh - 15.75rem) !important;
+            max-height: calc(100dvh - 15.75rem) !important;
+            border-radius: 1.15rem;
+            padding-bottom: 0;
+          }
+          .genie-hero { min-height: 5.4rem !important; padding: 0.55rem 1rem 0.1rem !important; }
+          .genie-hero h1 { font-size: 1.4rem !important; }
+          .genie-hero p:last-child { display: none; }
+          .genie-log { min-height: 6.5rem !important; padding-bottom: 0.45rem; }
+          .genie-example { display: none; }
+          .genie-composer { gap: 0.35rem !important; padding: 0.45rem 0.85rem 0.55rem !important; }
+          .genie-composer {
+            position: relative;
+            border-top: 1px solid rgb(227 106 44 / 24%);
+          }
+          .genie-composer textarea { min-height: 44px !important; max-height: 4.4rem; }
+          .genie-example { max-height: 4.4rem; overflow: auto; }
+          .genie-dish-card dl { grid-template-columns: 1fr; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .genie-screen, .genie-screen * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+        }
+      `}</style>
+      {photoSrc ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={photoSrc}
+          alt=""
+          onError={() => {
+            if (photoIndex < PHOTOS.length - 1) setPhotoIndex((current) => current + 1);
+            else setPhotoFailed(true);
+          }}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            objectPosition: "center 62%",
+          }}
+        />
+      ) : (
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            inset: 0,
+            background: `linear-gradient(180deg, ${MUTED_SAFFRON} 0%, ${CREAM} 100%)`,
+          }}
+        />
+      )}
+      <div
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "linear-gradient(180deg, rgb(246 239 228 / 58%) 0%, rgb(246 239 228 / 42%) 28%, rgb(246 239 228 / 72%) 68%, rgb(246 239 228 / 92%) 100%)",
+        }}
+      />
+
+      <div
+        className="genie-hero"
+        style={{
+          position: "relative",
+          zIndex: 1,
+          minHeight: showDishCard ? "7.2rem" : "11.5rem",
+          padding: "1.1rem 1.2rem 0.3rem",
+        }}
+      >
+        <p
+          style={{
+            margin: 0,
+            fontSize: "0.75rem",
+            letterSpacing: "0.16em",
+            textTransform: "uppercase",
+            fontWeight: 600,
+            color: TERRACOTTA,
+          }}
+        >
+          Twiggy Genie
+        </p>
+        <h1
+          style={{
+            margin: "0.4rem 0 0",
+            maxWidth: "18ch",
+            fontSize: "clamp(2rem, 6.4vw, 3rem)",
+            lineHeight: 1.05,
+            fontWeight: 700,
+            letterSpacing: "-0.035em",
+            color: BROWN,
+          }}
+        >
+          What should I bring to the table?
+        </h1>
+        {showDishCard ? null : (
+          <p style={{ margin: "0.65rem 0 0", maxWidth: "28rem", color: BROWN, fontSize: "1rem" }}>
+            A warm plate, checked against your table, then held until you say Yes.
+          </p>
+        )}
+      </div>
+
+      <div
+        className="genie-log"
+        style={{
+          position: "relative",
+          zIndex: 1,
+          flex: 1,
+          minHeight: 0,
+          overflowY: "auto",
+          padding: "0.35rem 1rem 0.85rem",
+          display: "grid",
+          alignContent: "start",
+          gap: "0.8rem",
+        }}
+      >
         {disabled ? (
-          <p className="text-sm text-muted-foreground">
+          <p role="status" style={noteCard}>
             Log in to talk with Genie and keep a cart. Ordering still works from the menu after you
             sign in.
           </p>
         ) : null}
-        {!disabled && messages.length <= 1 && !busy && !error ? (
-          <p className="text-sm text-muted-foreground">
-            Tap the example prompt to send it in one go, or type a craving. The dish card holds the
-            proof after a plate is chosen.
+        {empty && !disabled ? (
+          <p role="status" style={noteCard}>
+            The table is quiet. Send a craving. After a safe choice, the dish card will wait here
+            for Yes.
           </p>
         ) : null}
         {busy ? (
-          <p className="text-sm" role="status">
+          <p role="status" style={{ ...noteCard, fontWeight: 600 }}>
             Genie is checking the kitchen, cart, and delivery proof…
           </p>
         ) : null}
+        {plannerNote ? (
+          <p role="status" style={{ ...noteCard, color: TERRACOTTA }}>
+            The planner is answering.
+          </p>
+        ) : null}
         {refused && !busy ? (
-          <p className="twiggy-alert px-3 py-2 text-sm" role="status">
+          <p role="status" style={{ ...noteCard, fontWeight: 600 }}>
             Genie refused this request. The saved profile stayed in charge, and the cart was left
             unchanged. Ask for a dish that fits the profile, or update the profile.
           </p>
         ) : null}
         {error ? (
-          <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
+          <p role="alert" style={{ ...noteCard, fontWeight: 600, color: TERRACOTTA }}>
             {error} Chat did not finish. Retry the message, or use the menu.
           </p>
         ) : null}
-        <ScrollArea className="twiggy-chat-log h-56 min-h-0 flex-1 p-3 md:h-72">
-          <div className="grid gap-3 pr-2">
-            {messages.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No table talk yet. Ask Genie for dinner when you are ready.</p>
-            ) : (
-              messages.map((message) => (
-                <div
-                  key={message.id}
-                  className={
-                    message.role === "user" ? "twiggy-bubble-user" : "twiggy-bubble-genie"
-                  }
-                >
-                  <p className="whitespace-pre-wrap">
-                    {message.role === "genie"
-                      ? shortGenieReply(message.text) || (busy ? "…" : "")
-                      : message.text || (busy ? "…" : "")}
-                  </p>
-                  {message.traces ? <TraceReceipt traces={message.traces} /> : null}
-                  {message.role === "genie" && message.model ? (
-                    <p className="mt-1 text-[11px] text-muted-foreground">
-                      {message.fallback
-                        ? `Planner fallback · ${message.model}`
-                        : `Model · ${message.model}`}
-                    </p>
-                  ) : null}
-                </div>
-              ))
-            )}
-            <div ref={bottomRef} />
+
+        {messages.length === 0 ? (
+          <p style={noteCard}>No table talk yet. Ask Genie for dinner when you are ready.</p>
+        ) : (
+          messages.map((message) => (
+            <div
+              key={message.id}
+              style={{
+                marginLeft: message.role === "user" ? "2.1rem" : 0,
+                marginRight: message.role === "user" ? 0 : "1.1rem",
+                borderRadius: "1.35rem",
+                background:
+                  message.role === "user"
+                    ? "rgb(224 138 60 / 88%)"
+                    : "rgb(246 239 228 / 92%)",
+                color: BROWN,
+                padding: "0.85rem 1rem 0.95rem",
+                border:
+                  message.role === "user"
+                    ? "1px solid rgb(196 81 42 / 28%)"
+                    : "1px solid rgb(246 239 228 / 70%)",
+                boxShadow: "0 14px 30px rgb(58 36 24 / 16%)",
+                backdropFilter: "blur(12px)",
+              }}
+            >
+              <p
+                style={{
+                  margin: "0 0 0.28rem",
+                  fontSize: "0.72rem",
+                  letterSpacing: "0.12em",
+                  textTransform: "uppercase",
+                  fontWeight: 700,
+                  color: message.role === "user" ? BROWN : TERRACOTTA,
+                }}
+              >
+                {message.role === "user" ? "You" : "Genie"}
+              </p>
+              <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
+                {message.role === "genie"
+                  ? shortGenieReply(message.text) || (busy ? "…" : "")
+                  : message.text || (busy ? "…" : "")}
+              </p>
+              {message.traces ? <TraceReceipt traces={message.traces} /> : null}
+              {message.role === "genie" && message.model ? (
+                <p style={{ margin: "0.35rem 0 0", fontSize: "0.8125rem", color: TERRACOTTA }}>
+                  {message.fallback || /planner|fallback/i.test(message.model)
+                    ? `Planner fallback · ${message.model}`
+                    : `Model · ${message.model}`}
+                </p>
+              ) : null}
+            </div>
+          ))
+        )}
+
+        {showDishCard && dishFacts ? (
+          <div ref={dishRef}>
+            <GenieDishCard
+              facts={dishFacts}
+              yesDisabled={disabled || busy || !preview}
+              onYes={confirmDish}
+              yesRef={yesRef}
+            />
           </div>
-        </ScrollArea>
-        <Button
+        ) : null}
+        <div ref={bottomRef} />
+      </div>
+
+      <div
+        className="genie-composer"
+        style={{
+          position: "relative",
+          zIndex: 2,
+          flexShrink: 0,
+          display: "grid",
+          gap: "0.55rem",
+          padding: "0.7rem 1rem 0.9rem",
+          background: "rgb(246 239 228 / 94%)",
+          borderTop: "1px solid rgb(227 106 44 / 18%)",
+          backdropFilter: "blur(12px)",
+        }}
+      >
+        <button
           type="button"
-          variant="secondary"
-          className="twiggy-example-prompt h-auto whitespace-normal py-2 text-left"
+          className="genie-example"
           onClick={() => void send(EXAMPLE_PROMPT)}
           disabled={disabled || busy}
+          style={{
+            minHeight: 44,
+            width: "100%",
+            textAlign: "left",
+            whiteSpace: "normal",
+            borderRadius: "1rem",
+            border: `1px solid color-mix(in srgb, ${SAFFRON} 28%, ${CREAM})`,
+            background: "color-mix(in srgb, #E08A3C 16%, #F6EFE4)",
+            color: BROWN,
+            padding: "0.65rem 0.85rem",
+            fontSize: "0.95rem",
+            cursor: disabled || busy ? "not-allowed" : "pointer",
+          }}
         >
           {EXAMPLE_PROMPT}
-        </Button>
+        </button>
         <form
-          className="grid gap-2"
-          onSubmit={(event) => {
+          style={{ display: "grid", gap: "0.5rem" }}
+          onSubmit={(event: FormEvent) => {
             event.preventDefault();
             void send(input);
           }}
         >
-          <Textarea
+          <textarea
             value={input}
             onChange={(event) => setInput(event.target.value)}
             placeholder="Ask for dinner, or type yes but make it two"
             disabled={disabled || busy}
             rows={3}
+            style={{
+              width: "100%",
+              minHeight: 52,
+              resize: "vertical",
+              borderRadius: "0.95rem",
+              border: `1px solid color-mix(in srgb, ${TERRACOTTA} 22%, ${CREAM})`,
+              background: "#fffaf3",
+              color: BROWN,
+              padding: "0.7rem 0.8rem",
+              fontSize: "1rem",
+              fontFamily: FONT,
+            }}
           />
-          <Button type="submit" disabled={disabled || busy || !input.trim()} className="h-11">
+          <button
+            type="submit"
+            disabled={disabled || busy || !input.trim()}
+            style={{
+              minHeight: 44,
+              width: "100%",
+              border: 0,
+              borderRadius: 999,
+              background: SAFFRON,
+              color: CREAM,
+              fontWeight: 700,
+              fontSize: "1rem",
+              cursor: disabled || busy || !input.trim() ? "not-allowed" : "pointer",
+              opacity: disabled || busy || !input.trim() ? 0.55 : 1,
+            }}
+          >
             {disabled ? "Send to Genie" : busy ? "Genie is checking…" : "Send to Genie"}
-          </Button>
+          </button>
         </form>
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   );
 }

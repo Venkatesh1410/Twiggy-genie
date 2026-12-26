@@ -2,6 +2,14 @@ import type { Diet, UserProfile } from "./types";
 
 export const HIGH_VALUE_LIMIT = 2000;
 
+export const DISH_NOT_IN_CATALOGUE =
+  "That dish is not in the Twiggy Genie catalogue. I want to help. I can find the closest safe dish that is in the catalogue.";
+
+export const RESTAURANT_NOT_IN_CATALOGUE =
+  "That restaurant is not in the Twiggy Genie catalogue. I want to help. Tell me another restaurant or dish.";
+
+export const PLANNER_ANSWERING = "The planner is answering.";
+
 export type ParsedRequest = {
   raw: string;
   normalized: string;
@@ -190,13 +198,13 @@ export function profileConflict(parsed: ParsedRequest, user: UserProfile): Profi
   if (reasons.length === 0) return { conflict: false };
 
   const vegNonVeg = (user.diet === "veg" || user.diet === "jain") && parsed.requestedDiet === "nonveg";
-  const ask = vegNonVeg
-    ? "Ask for a vegetarian dish or change your profile?"
-    : "Update your profile or order within the saved profile?";
+  const help = vegNonVeg
+    ? "Genie wants to help with a vegetarian dish."
+    : "Genie wants to help after the profile is updated or you order within the profile.";
   return {
     conflict: true,
     reasons,
-    reply: `Your saved profile is ${profileSummary(user)}. You asked for ${requestSummary(parsed)}; ${ask}`,
+    reply: `Your saved profile is ${profileSummary(user)}. You asked for ${requestSummary(parsed)}; ${help}`,
   };
 }
 
@@ -289,6 +297,9 @@ export function parseRequest(text: string, user: UserProfile): ParsedRequest {
   }
   if (!dish && /\bpaneer\b/i.test(normalized) && !/\bswap\b/i.test(normalized)) {
     dish = "paneer";
+  }
+  if (!dish) {
+    dish = extractRequestedDish(normalized);
   }
 
   let cuisine: string | null = null;
@@ -467,13 +478,13 @@ export function shouldAskClarifyingQuestion(
   if (parsed.vagueNice || /^something nice\b/i.test(parsed.normalized) || /^(hi|hello|hey|namaste)\b/i.test(parsed.normalized)) {
     return {
       ask: true,
-      question: "Happy to help. Which dish or cuisine should I look for, and do you have a budget?",
+      question: "I want to help. Which dish or cuisine should I look for, and do you have a budget?",
     };
   }
   if (!cityKnown(user) || !dietKnown(user) || !allergensKnown(user)) {
     return {
       ask: true,
-      question: "I need your city, diet, and allergen list before I can search safely. Can you confirm those?",
+      question: "I want to help. I need your city, diet, and allergen list before I can search safely. Can you confirm those?",
     };
   }
   if (parsed.restaurantQuery && !hasActSignal(parsed)) {
@@ -485,7 +496,7 @@ export function shouldAskClarifyingQuestion(
   if (!hasActSignal(parsed) && cartItemCount === 0) {
     return {
       ask: true,
-      question: "Which dish, cuisine, budget, spice level, or delivery time should I use?",
+      question: "I want to help. Which dish, cuisine, budget, spice level, or delivery time should I use?",
     };
   }
   return { ask: false };
@@ -497,6 +508,48 @@ export function dishNameMatches(dishName: string, needle: string | null): boolea
   const query = needle.toLowerCase();
   if (query === "paneer") return haystack.includes("paneer");
   return haystack.includes(query);
+}
+
+function extractRequestedDish(normalized: string): string | null {
+  const match = normalized.match(
+    /\b(?:i want|want|order|get me|find me|need|have)\s+(?:a |an |some |the )?(?:\d+\s+)?(.+)$/i,
+  );
+  if (!match?.[1]) return null;
+  let phrase = match[1]
+    .replace(/\b(?:please|thanks|thank you)\b.*$/i, "")
+    .replace(/\b(?:under|below|less than|upto|up to|max(?:imum)?)\s*(?:₹|rs\.?|inr)?\s*\d+.*$/i, "")
+    .replace(/₹\s*\d+.*$/i, "")
+    .replace(/\b(?:in|within|arrives? in)\s*\d+\s*(?:min|mins|minutes).*$/i, "")
+    .replace(/\b(?:no peanuts?|allergic to .+|i am .+|i'm .+)$/i, "")
+    .replace(/\bfor two\b/i, "")
+    .replace(/[?!.,]+$/g, "")
+    .trim();
+  phrase = phrase.replace(/\s+/g, " ");
+  if (!phrase || isGenericDishPhrase(phrase)) return null;
+  if (/^(from|at)\b/i.test(phrase)) return null;
+  if (phrase.split(" ").length > 6) return null;
+  return phrase.toLowerCase();
+}
+
+function isGenericDishPhrase(phrase: string): boolean {
+  const value = phrase
+    .toLowerCase()
+    .replace(/[^a-z0-9\s-]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!value) return true;
+  if (/\b(something|anything|whatever|surprise|nice|good)\b/.test(value)) return true;
+  if (/\b(?:anon[\s-]*veg(?:etarian)?|non[\s-]*veg(?:etarian)?|nonveg|non[\s-]*vegetarian)\b/.test(value)) {
+    return true;
+  }
+  if (
+    /^(?:a |an |some )?(?:spicy |mild |hot |light |veg |vegetarian |jain |non veg |non-veg |nonveg )*(?:dish|food|meal|lunch|dinner|breakfast|option)s?$/.test(
+      value,
+    )
+  ) {
+    return true;
+  }
+  return /^(lunch|dinner|breakfast|food|meal|dish|vegetarian|veg|jain)$/.test(value);
 }
 
 export function cartFitsRequest(

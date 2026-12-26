@@ -1,7 +1,18 @@
 import { AppError } from "./errors";
 import type { Diet, Dish, Restaurant, UserProfile } from "./types";
 
-export type GuardUser = Pick<UserProfile, "diet" | "allergens">;
+export type GuardUser = Pick<UserProfile, "diet" | "allergens" | "budget">;
+
+export function assertWithinBudget(user: Pick<UserProfile, "budget">, total: number): void {
+  if (user.budget == null) return;
+  if (total > user.budget) {
+    throw new AppError(
+      409,
+      `Cart total ₹${total} exceeds the saved budget of ₹${user.budget}.`,
+      "budget",
+    );
+  }
+}
 
 function normalizeAllergen(value: string): string {
   return value.trim().toLowerCase().replace(/[\s-]+/g, "_");

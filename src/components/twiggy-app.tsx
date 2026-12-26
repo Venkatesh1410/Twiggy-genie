@@ -20,8 +20,9 @@ import {
   patchCartItem,
   setStoredToken,
 } from "@/components/genie/api";
-import { AuthPanel } from "@/components/genie/auth-panel";
 import { CartPanel } from "@/components/genie/cart-panel";
+import { EntryScreen } from "@/components/entry-screen";
+import { HomeScreen } from "@/components/home-screen";
 import { ChatPanel, isRefusalReply } from "@/components/genie/chat-panel";
 import { MenuBrowser } from "@/components/genie/menu-browser";
 import { OrderPlaced } from "@/components/genie/order-placed";
@@ -36,7 +37,6 @@ import type {
   PreviewState,
   UserProfile,
 } from "@/components/genie/types";
-import { CUISINES } from "@/components/genie/types";
 import { RestaurantStage } from "@/components/restaurant/stage";
 import { moodFromProfile } from "@/components/restaurant/themes";
 
@@ -71,8 +71,7 @@ export function TwiggyApp() {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [cartStale, setCartStale] = useState(false);
-  const [homeCuisine, setHomeCuisine] = useState("");
-  const [introSkipped, setIntroSkipped] = useState(false);
+  const homeCuisine = "";
   const moodTouched = useRef(false);
 
   const signedIn = Boolean(user);
@@ -179,23 +178,24 @@ export function TwiggyApp() {
     return () => window.clearInterval(timer);
   }, [order?.id]);
 
-  function skipIntro() {
-    setIntroSkipped(true);
-    setScreen(signedIn ? "menu" : "home");
-  }
-
   async function handleAuthed(next: UserProfile) {
     setUser(next);
     moodTouched.current = false;
     setMood(moodFromProfile(next.diet));
+    setScreen("home");
+    window.scrollTo({ top: 0, left: 0 });
     await refreshMe();
     await refreshCart();
     await refreshLatestOrder();
-    setScreen("home");
   }
 
-  function logout() {
+  async function logout() {
     moodTouched.current = false;
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Clear the browser session even if the revoke call fails.
+    }
     setStoredToken(null);
     setUser(null);
     setCart({ items: [] });
@@ -251,6 +251,7 @@ export function TwiggyApp() {
       setHighValueConfirmed(confirmHigh);
       setCartOpen(false);
       setScreen("preview");
+      window.scrollTo({ top: 0, left: 0 });
     } catch (err) {
       setPreviewError(formatApiError(err, "POST /api/orders/preview"));
     } finally {
@@ -273,9 +274,9 @@ export function TwiggyApp() {
       const next = normalizeOrder(body);
       if (next) setOrder(next);
       setPreview(null);
+      setScreen("placed");
       await refreshCart();
       await refreshLatestOrder();
-      setScreen("placed");
     } catch (err) {
       setPreviewError(formatApiError(err, "POST /api/orders"));
     } finally {
@@ -371,10 +372,11 @@ export function TwiggyApp() {
           <div className="twiggy-title">
             <p className="twiggy-kicker">Food ordering</p>
             <p className="twiggy-wordmark">Twiggy Genie</p>
-            <p className="mt-1 text-sm text-muted-foreground">
+            <p className="twiggy-tagline mt-1 text-sm text-muted-foreground">
               Browse kitchens, ask Genie, and confirm every order with Yes.
             </p>
           </div>
+          {signedIn ? (
           <div className="twiggy-actions">
             <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("home")}>
               Home
@@ -383,26 +385,19 @@ export function TwiggyApp() {
               Menu
             </Button>
             <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("chat")}>
-              Chat
+              Genie
             </Button>
-            <Button type="button" variant="outline" className="h-11 px-4" onClick={skipIntro}>
-              Skip
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 px-4"
+              onClick={() => setProfileOpen(true)}
+            >
+              Profile
             </Button>
-            {signedIn ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 px-4"
-                  onClick={() => setProfileOpen(true)}
-                >
-                  Profile
-                </Button>
-                <Button type="button" variant="outline" className="h-11 px-4" onClick={logout}>
-                  Log out
-                </Button>
-              </>
-            ) : null}
+            <Button type="button" variant="outline" className="h-11 px-4" onClick={logout}>
+              Log out
+            </Button>
             <Button
               type="button"
               className="h-11 px-4"
@@ -414,7 +409,9 @@ export function TwiggyApp() {
               Cart · {cartCount}
             </Button>
           </div>
+          ) : null}
         </div>
+        {signedIn ? (
         <div className="twiggy-moods">
           {(
             [
@@ -439,9 +436,10 @@ export function TwiggyApp() {
             </Button>
           ))}
         </div>
+        ) : null}
       </header>
 
-      <main className="twiggy-table-main twiggy-screen mx-auto grid w-full max-w-6xl gap-4 px-4 pb-24 md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)] md:pb-10">
+      <main className={`twiggy-table-main twiggy-screen mx-auto grid w-full max-w-6xl gap-4 px-4 pb-24 md:pb-10 ${signedIn ? "md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)]" : ""}`}>
         <div className="grid min-w-0 gap-4">
           {sessionBanner}
           {refused ? (
@@ -456,65 +454,29 @@ export function TwiggyApp() {
             </p>
           ) : null}
           {!signedIn && sessionReady ? (
-            <AuthPanel onAuthed={(next) => void handleAuthed(next)} />
+            <EntryScreen onAuthed={(next) => void handleAuthed(next)} />
           ) : null}
+          {signedIn ? (
+          <>
           {previewError ? (
             <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
               {previewError} The kitchen has not started. Preview again when the cart looks right.
             </p>
           ) : null}
 
-          {screen === "home" ? (
-            <section className="grid gap-4">
-              <div className="twiggy-panel grid gap-3 p-5">
-                <p className="twiggy-kicker">Home</p>
-                <h1 className="text-3xl font-bold tracking-tight text-white md:text-4xl">
-                  {signedIn
-                    ? `Hungry${user?.name ? `, ${user.name}` : ""}?`
-                    : "Order dinner after you sign in."}
-                </h1>
-                <p className="text-sm text-muted-foreground">
-                  {introSkipped
-                    ? "You skipped ahead. Browse a category, open Genie chat, or fill the cart."
-                    : "Pick a category, open a dish, or send the example prompt to Genie. Mood buttons only change the look."}
-                </p>
-                <div className="twiggy-home-actions flex flex-wrap gap-2">
-                  <Button type="button" className="h-11" onClick={() => setScreen("menu")} disabled={!signedIn}>
-                    Browse menu
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-11"
-                    onClick={() => setScreen("chat")}
-                    disabled={!signedIn}
-                  >
-                    Genie chat
-                  </Button>
-                  {order ? (
-                    <Button type="button" variant="outline" className="h-11" onClick={() => setScreen("tracking")}>
-                      Track order
-                    </Button>
-                  ) : null}
-                </div>
-              </div>
-              <div className="twiggy-category-row" aria-label="Home categories">
-                {CUISINES.map((item) => (
-                  <Button
-                    key={item}
-                    type="button"
-                    variant="outline"
-                    disabled={!signedIn}
-                    onClick={() => {
-                      setHomeCuisine(item);
-                      setScreen("categories");
-                    }}
-                  >
-                    {item}
-                  </Button>
-                ))}
-              </div>
-            </section>
+          {screen === "home" && signedIn && user ? (
+            <HomeScreen
+              user={user}
+              cart={cart}
+              order={order}
+              onOpenMenu={() => setScreen("menu")}
+              onOpenGenie={() => setScreen("chat")}
+              onOpenCart={() => {
+                setScreen("cart");
+                setCartOpen(true);
+              }}
+              onTrack={() => setScreen("tracking")}
+            />
           ) : null}
 
           {screen === "categories" || screen === "menu" ? (
@@ -544,6 +506,7 @@ export function TwiggyApp() {
                 setPreview(next);
                 setCartOpen(false);
                 setScreen("preview");
+                window.scrollTo({ top: 0, left: 0 });
                 void refreshCart();
               }}
               onAfterTurn={async (reply) => {
@@ -610,10 +573,13 @@ export function TwiggyApp() {
               The order ticket is still loading. Open tracking in a moment, or retry from the cart.
             </p>
           ) : null}
+          </>
+          ) : null}
         </div>
-        <aside className="hidden min-w-0 md:block">{cartPanel}</aside>
+        {signedIn ? <aside className="hidden min-w-0 md:block">{cartPanel}</aside> : null}
       </main>
 
+      {signedIn ? (
       <nav className="twiggy-nav-bar md:hidden" aria-label="Ordering">
         <Button type="button" variant={screen === "home" ? "default" : "outline"} onClick={() => setScreen("home")}>
           Home
@@ -626,7 +592,7 @@ export function TwiggyApp() {
           Menu
         </Button>
         <Button type="button" variant={screen === "chat" ? "default" : "outline"} onClick={() => setScreen("chat")}>
-          Chat
+          Genie
         </Button>
         <Button
           type="button"
@@ -638,7 +604,11 @@ export function TwiggyApp() {
         >
           {cartStale ? "Retry" : `Cart ${cartCount}`}
         </Button>
+        <Button type="button" variant="outline" onClick={() => setProfileOpen(true)}>
+          Profile
+        </Button>
       </nav>
+      ) : null}
 
       <Sheet open={cartOpen} onOpenChange={setCartOpen}>
         <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-3xl border-t border-[#E0B15A]/30 bg-card md:hidden">

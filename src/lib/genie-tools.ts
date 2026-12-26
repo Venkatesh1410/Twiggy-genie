@@ -236,7 +236,7 @@ export function modelToolDefinitions() {
       function: {
         name: "search_restaurants",
         description:
-          "Search restaurants by exact or substring name plus city, cuisine, veg, price, rating, ETA. Does not fuzzy-match. Descriptions are omitted.",
+          "Search restaurants by exact or substring name plus city, cuisine, veg, price, rating, ETA. Does not fuzzy-match. Descriptions are omitted. Catalogue facts come from this tool, never from guesses.",
         parameters: {
           type: "object",
           properties: {
@@ -256,7 +256,7 @@ export function modelToolDefinitions() {
       type: "function" as const,
       function: {
         name: "get_menu",
-        description: "Return a restaurant menu by restaurant_id. Descriptions are omitted.",
+        description: "Return a restaurant menu by restaurant_id. Descriptions are omitted. Dish facts come from this menu.",
         parameters: {
           type: "object",
           properties: { restaurant_id: { type: "string" } },

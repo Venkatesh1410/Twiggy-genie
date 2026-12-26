@@ -18,6 +18,9 @@ type AuthPanelProps = {
   onAuthed: (user: UserProfile) => void;
 };
 
+const DEMO_EMAIL = "demo@twiggy.local";
+const DEMO_PASSWORD = "twiggy-demo";
+
 export function AuthPanel({ onAuthed }: AuthPanelProps) {
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -38,14 +41,13 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
     );
   }
 
-  async function submitLogin(event: React.FormEvent) {
-    event.preventDefault();
+  async function loginWith(nextEmail: string, nextPassword: string) {
     setBusy(true);
     setError(null);
     try {
       const body = await api("/api/auth/login", {
         method: "POST",
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email: nextEmail, password: nextPassword }),
       });
       const token = extractToken(body);
       if (token) setStoredToken(token);
@@ -55,6 +57,18 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function submitLogin(event: React.FormEvent) {
+    event.preventDefault();
+    await loginWith(email, password);
+  }
+
+  async function submitDemo() {
+    setMode("login");
+    setEmail(DEMO_EMAIL);
+    setPassword(DEMO_PASSWORD);
+    await loginWith(DEMO_EMAIL, DEMO_PASSWORD);
   }
 
   async function submitSignup(event: React.FormEvent) {
@@ -95,12 +109,15 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
   }
 
   return (
-    <Card className="twiggy-panel twiggy-auth w-full max-w-md">
+    <Card className="twiggy-panel twiggy-auth twiggy-entry-login w-full">
       <CardHeader className="gap-2">
         <p className="twiggy-kicker">Account</p>
-        <CardTitle className="text-3xl font-bold tracking-tight text-white max-md:text-2xl">Sign in to order</CardTitle>
+        <CardTitle className="text-3xl font-bold tracking-tight max-md:text-2xl">
+          Log in to order
+        </CardTitle>
         <CardDescription>
-          Login stays available on this screen. Use Skip to go straight to the menu.
+          Use your email and password, or the demo account. Sign up still asks for diet, city,
+          budget, and allergens.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -139,6 +156,18 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
               <Button type="submit" disabled={busy} className="h-11">
                 {busy ? "Signing in…" : "Log in"}
               </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                className="h-11"
+                onClick={() => void submitDemo()}
+              >
+                {busy ? "Signing in…" : "Demo login"}
+              </Button>
+              <p className="text-sm">
+                Demo account: {DEMO_EMAIL} / {DEMO_PASSWORD}
+              </p>
             </form>
           </TabsContent>
           <TabsContent value="signup">
@@ -147,6 +176,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
                 <Label htmlFor="signup-name">Name</Label>
                 <Input
                   id="signup-name"
+                  autoComplete="name"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
                   required
@@ -157,6 +187,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
                 <Input
                   id="signup-email"
                   type="email"
+                  autoComplete="email"
                   value={email}
                   onChange={(event) => setEmail(event.target.value)}
                   required
@@ -167,6 +198,8 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
                 <Input
                   id="signup-password"
                   type="password"
+                  autoComplete="new-password"
+                  minLength={6}
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   required
@@ -219,9 +252,10 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
                 <legend className="text-sm font-medium">Allergens</legend>
                 <div className="flex flex-wrap gap-2">
                   {ALLERGENS.map((item) => (
-                    <label key={item} className="flex items-center gap-1 text-xs">
+                    <label key={item} className="flex min-h-11 min-w-11 items-center gap-2 text-sm">
                       <input
                         type="checkbox"
+                        className="size-11 min-h-11 min-w-11"
                         checked={allergens.includes(item)}
                         onChange={() => toggleAllergen(item)}
                       />
@@ -236,6 +270,11 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
             </form>
           </TabsContent>
         </Tabs>
+        {busy ? (
+          <p className="mt-3 text-sm" role="status">
+            {mode === "signup" ? "Creating your account…" : "Signing you in…"}
+          </p>
+        ) : null}
         {error ? (
           <p className="twiggy-alert mt-3 px-3 py-2 text-sm" role="alert">
             {error}

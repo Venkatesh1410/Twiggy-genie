@@ -9,7 +9,7 @@ import {
 } from "./db";
 import { AppError } from "./errors";
 import { etaMinutes, resolveUserPin, restaurantEtaMinutes } from "./eta";
-import { assertOrderable } from "./guardrails";
+import { assertOrderable, assertWithinBudget } from "./guardrails";
 import { getMapProof } from "./map-proof";
 import { canCancel, statusFromPlacedAt } from "./lifecycle";
 import { sanitizeDescription } from "./sanitize";
@@ -434,6 +434,18 @@ export async function addToCart(
   const { dish, restaurant } = loaded;
   assertOrderable(user, dish, restaurant);
 
+  const currentCart = await getCart(user);
+  const replacing =
+    Boolean(currentCart.restaurant_id) &&
+    currentCart.restaurant_id !== restaurant.id &&
+    currentCart.items.length > 0;
+  const existingQty = replacing
+    ? 0
+    : (currentCart.items.find((item) => item.dish_id === dish.id)?.quantity ?? 0);
+  const nextTotal =
+    (replacing ? 0 : currentCart.total) - existingQty * dish.price + (existingQty + quantity) * dish.price;
+  assertWithinBudget(user, nextTotal);
+
   const mutation = await transaction(async (tx) => {
     const current = await tx.query<{
       restaurant_id: string | null;
@@ -519,6 +531,11 @@ export async function updateCartItem(
     throw new AppError(404, `Dish ${dishId} was not found.`, "not_found");
   }
   assertOrderable(user, loaded.dish, loaded.restaurant);
+
+  const currentCart = await getCart(user);
+  const currentItem = currentCart.items.find((item) => item.dish_id === dishId);
+  const nextTotal = currentCart.total - (currentItem?.line_total ?? 0) + loaded.dish.price * quantity;
+  assertWithinBudget(user, nextTotal);
 
   await query(`UPDATE cart_items SET quantity = $3 WHERE user_id = $1 AND dish_id = $2`, [
     user.id,

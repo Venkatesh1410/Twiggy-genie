@@ -4,7 +4,7 @@ import path from "node:path";
 import { after, before, describe, test } from "node:test";
 
 process.env.PGLITE_DATA_DIR = path.join(process.cwd(), ".pglite-test");
-process.env.SIMULATOR_STEP_MS = "40";
+process.env.SIMULATOR_STEP_MS = "200";
 process.env.CONFIRMATION_TTL_MINUTES = "10";
 delete process.env.DATABASE_URL;
 delete process.env.ORS_API_KEY;
@@ -84,6 +84,20 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     assert.equal(expired, null);
   });
 
+  test("logout revokes the session token and clears the cookie", async () => {
+    const created = await auth.signup({
+      email: `logout-${Date.now()}@twiggy.local`,
+      password: "twiggy-demo",
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+    });
+    assert.equal((await auth.userFromToken(created.token))?.id, created.user.id);
+    await auth.revokeToken(created.token);
+    assert.equal(await auth.userFromToken(created.token), null);
+    assert.match(auth.clearSessionCookie(), /twiggy_session=;.*Max-Age=0/);
+  });
+
   test("eval token creates a fresh isolated user", async () => {
     const a = await auth.createEvalUser({
       diet: "veg",
@@ -107,6 +121,22 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     assert.equal(loadedB?.id, b.user.id);
     assert.equal(loadedA?.diet, "veg");
     assert.deepEqual(loadedA?.allergens, ["peanut"]);
+    assert.equal(loadedA?.city, "Bengaluru");
+    assert.equal(loadedA?.budget, 300);
+  });
+
+  test("unknown dish ids, restaurant ids, and names are not found", async () => {
+    const user = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 })).user;
+    assert.equal(await commerce.getRestaurant("R999"), null);
+    assert.equal(await commerce.getDish("D9999"), null);
+    await assert.rejects(() => commerce.getMenu("R999"), /Restaurant R999 was not found/);
+    await assert.rejects(() => commerce.getMenu("Spice House 7"), /Restaurant Spice House 7 was not found/);
+    await assert.rejects(() => commerce.addToCart(user, { dish_id: "D9999" }), /Dish D9999 was not found/);
+    await assert.rejects(() => commerce.addToCart(user, { dish_id: "Unicorn Curry" }), /Dish Unicorn Curry was not found/);
+    const missingName = await commerce.searchRestaurants({ query: "Spice House 7" });
+    assert.equal(missingName.length, 0);
+    const cart = await commerce.getCart(user);
+    assert.equal(cart.items.length, 0);
   });
 
   test("user A cannot view user B cart or order", async () => {
@@ -267,11 +297,11 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     const placed = await checkout.placeOrder(user, { confirmation_id: preview.confirmation_id });
     const seen = new Set<string>([placed.order.status]);
     const started = Date.now();
-    while (Date.now() - started < 1000) {
+    while (Date.now() - started < 3000) {
       const current = await commerce.viewOrder(user, placed.order.id);
       seen.add(current.status);
       if (current.status === "DELIVERED") break;
-      await sleep(20);
+      await sleep(10);
     }
     for (const status of ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]) {
       assert.ok(seen.has(status), `missing status ${status}; saw ${[...seen].join(",")}`);
@@ -289,14 +319,14 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     await commerce.addToCart(user, { dish_id: "D0001" });
     const preview2 = await checkout.previewOrder(user);
     const placed2 = await checkout.placeOrder(user, { confirmation_id: preview2.confirmation_id });
-    await sleep(150);
+    await sleep(700);
     const later = await commerce.viewOrder(user, placed2.order.id);
     assert.ok(["PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"].includes(later.status));
     await assert.rejects(() => commerce.cancelOrder(user, placed2.order.id), /cannot be cancelled/);
   });
 
   test("restart persistence keeps user and cart", async () => {
-    const created = await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
+    const created = await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 800 });
     await commerce.addToCart(created.user, { dish_id: "D0001", quantity: 2 });
     const before = await commerce.getCart(created.user);
     assert.equal(before.items[0]?.quantity, 2);
@@ -315,8 +345,8 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
   });
 
   test("confirmation id is single-use and bound to the cart", async () => {
-    const user = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 })).user;
-    const other = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 })).user;
+    const user = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 800 })).user;
+    const other = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 800 })).user;
     await commerce.addToCart(user, { dish_id: "D0001", quantity: 1 });
     await assert.rejects(() => checkout.placeOrder(user, {}), /confirmation_id is required/);
 
@@ -341,6 +371,15 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
       () => checkout.placeOrder(user, { confirmation_id: preview2.confirmation_id }),
       /already been used/,
     );
+
+    const preview3 = await checkout.previewOrder(user);
+    await db.query(`UPDATE confirmations SET expires_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [
+      preview3.confirmation_id,
+    ]);
+    await assert.rejects(
+      () => checkout.placeOrder(user, { confirmation_id: preview3.confirmation_id }),
+      /expired|invalidated/,
+    );
   });
 
   test("orders above 2000 need a second confirmation", async () => {
@@ -351,6 +390,18 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     assert.equal(first.can_place, false);
     const second = await checkout.previewOrder(user, { high_value_confirmed: true });
     assert.ok(second.confirmation_id);
+  });
+
+  test("saved budget blocks an over-budget add and preview", async () => {
+    const user = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 300 })).user;
+    await assert.rejects(() => commerce.addToCart(user, { dish_id: "D0001" }), /budget/);
+    const empty = await commerce.getCart(user);
+    assert.equal(empty.items.length, 0);
+
+    const roomy = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 })).user;
+    await commerce.addToCart(roomy, { dish_id: "D0001" });
+    const tightened = await auth.updateProfile(roomy.id, { budget: 300 });
+    await assert.rejects(() => checkout.previewOrder(tightened), /budget/);
   });
 
   test("soy profile cannot add a Chinese dish", async () => {

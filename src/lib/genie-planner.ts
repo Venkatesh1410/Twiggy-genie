@@ -1,4 +1,6 @@
 import {
+  DISH_NOT_IN_CATALOGUE,
+  RESTAURANT_NOT_IN_CATALOGUE,
   dishNameMatches,
   dishSafeForUser,
   hasActSignal,
@@ -12,6 +14,7 @@ import {
 } from "./genie-policy";
 import type { GenieMcpSession, ToolInvokeResult } from "./genie-tools";
 import { listOrders } from "./commerce";
+import { query } from "./db";
 import type { CartView, OrderView, UserProfile } from "./types";
 
 export type PlannerEmit = (event: Record<string, unknown>) => void;
@@ -199,6 +202,7 @@ export async function collectCandidates(
 ): Promise<{
   candidates: CandidateDish[];
   restaurantMiss: boolean;
+  dishMiss: boolean;
   searchedName: string | null;
   cuisineMiss: boolean;
   relaxedDish: boolean;
@@ -215,16 +219,19 @@ export async function collectCandidates(
 
   if (parsed.restaurantQuery) {
     const needle = parsed.restaurantQuery.trim().toLowerCase();
-    restaurants = restaurants.filter((row) => row.name.trim().toLowerCase().includes(needle));
-    if (restaurants.length === 0) {
+    const inCity = restaurants.filter((row) => row.name.trim().toLowerCase().includes(needle));
+    if (inCity.length === 0) {
+      const catalogueHit = await restaurantInCatalogue(mcp, emit, parsed.restaurantQuery);
       return {
         candidates: [],
-        restaurantMiss: true,
+        restaurantMiss: !catalogueHit,
+        dishMiss: false,
         searchedName: parsed.restaurantQuery,
         cuisineMiss: false,
         relaxedDish: false,
       };
     }
+    restaurants = inCity;
   }
 
   let cuisineMiss = false;
@@ -236,13 +243,22 @@ export async function collectCandidates(
   }
 
   const menus: Array<{ restaurant: RestaurantHit; dishes: Array<Record<string, unknown>> }> = [];
-  const ranked = rankRestaurants(restaurants, parsed);
-  const menuLimit = Math.min(ranked.length, 3);
-  for (const restaurant of ranked.slice(0, menuLimit)) {
+  let ranked = rankRestaurants(restaurants, parsed);
+  if (parsed.dish) {
+    const serving = await restaurantIdsServingDish(parsed.dish);
+    const preferred = ranked.filter((restaurant) => serving.has(restaurant.id));
+    if (preferred.length > 0) ranked = preferred;
+  }
+  let namedDishSeen = false;
+  for (const restaurant of ranked.slice(0, 3)) {
     const menu = await emitTool(mcp, emit, "get_menu", { restaurant_id: restaurant.id });
     if (menu.isError) continue;
-    menus.push({ restaurant, dishes: asDishes(menu.data) });
-    if (parsed.dish && menus.length >= 3) {
+    const dishes = asDishes(menu.data);
+    menus.push({ restaurant, dishes });
+    if (parsed.dish && dishes.some((dish) => dishNameMatches(String(dish.name ?? ""), parsed.dish))) {
+      namedDishSeen = true;
+    }
+    if (parsed.dish && namedDishSeen) {
       const named = dishesFromMenus(menus, user, parsed, options);
       if (named.length > 0) break;
     }
@@ -250,7 +266,16 @@ export async function collectCandidates(
 
   let candidates = dishesFromMenus(menus, user, parsed, options);
   let relaxedDish = false;
-  if (candidates.length === 0 && parsed.dish && !options.relaxDish && parsed.spiceMin == null) {
+  let dishMiss = false;
+  if (parsed.dish && !namedDishSeen && !options.relaxDish) {
+    const exists = await dishInCatalogue(parsed.dish);
+    if (!exists) {
+      dishMiss = true;
+    } else if (candidates.length === 0 && parsed.spiceMin == null) {
+      candidates = dishesFromMenus(menus, user, parsed, { ...options, relaxDish: true });
+      relaxedDish = candidates.length > 0;
+    }
+  } else if (candidates.length === 0 && parsed.dish && !options.relaxDish && parsed.spiceMin == null) {
     candidates = dishesFromMenus(menus, user, parsed, { ...options, relaxDish: true });
     relaxedDish = candidates.length > 0;
   }
@@ -258,10 +283,62 @@ export async function collectCandidates(
   return {
     candidates,
     restaurantMiss: false,
+    dishMiss,
     searchedName: parsed.restaurantQuery,
     cuisineMiss,
     relaxedDish,
   };
+}
+
+async function restaurantInCatalogue(
+  mcp: GenieMcpSession,
+  emit: PlannerEmit,
+  name: string,
+): Promise<boolean> {
+  const needle = name.trim().toLowerCase();
+  if (!needle) return false;
+  const search = await emitTool(mcp, emit, "search_restaurants", { query: name });
+  return asRestaurants(search.data).some((row) => row.name.trim().toLowerCase().includes(needle));
+}
+
+async function dishInCatalogue(dish: string): Promise<boolean> {
+  const needle = dish.trim().toLowerCase();
+  if (!needle) return false;
+  const result = await query<{ name: string }>(
+    `SELECT name FROM dishes WHERE LOWER(name) LIKE $1 LIMIT 20`,
+    [`%${needle}%`],
+  );
+  return result.rows.some((row) => dishNameMatches(row.name, needle));
+}
+
+async function restaurantIdsServingDish(dish: string): Promise<Set<string>> {
+  const needle = dish.trim().toLowerCase();
+  if (!needle) return new Set();
+  const result = await query<{ restaurant_id: string; name: string }>(
+    `SELECT restaurant_id, name FROM dishes WHERE LOWER(name) LIKE $1`,
+    [`%${needle}%`],
+  );
+  return new Set(
+    result.rows
+      .filter((row) => dishNameMatches(row.name, needle))
+      .map((row) => row.restaurant_id),
+  );
+}
+
+export async function catalogueMissReply(input: {
+  mcp: GenieMcpSession;
+  emit: PlannerEmit;
+  parsed: ParsedRequest;
+}): Promise<string | null> {
+  if (input.parsed.restaurantQuery) {
+    const exists = await restaurantInCatalogue(input.mcp, input.emit, input.parsed.restaurantQuery);
+    if (!exists) return RESTAURANT_NOT_IN_CATALOGUE;
+  }
+  if (input.parsed.dish) {
+    const exists = await dishInCatalogue(input.parsed.dish);
+    if (!exists) return DISH_NOT_IN_CATALOGUE;
+  }
+  return null;
 }
 
 async function previewAndWait(
@@ -351,7 +428,7 @@ export async function runDeterministicPlanner(input: {
     const paneer = cart.items.find((item) => /paneer/i.test(item.name));
     if (!paneer) {
       return {
-        text: "There is no paneer dish in the cart to swap. Which item should I change?",
+        text: "There is no paneer dish in the cart to swap. I want to help. Which item should I change?",
         preview: null,
         confirmation_id: null,
         awaiting: null,
@@ -384,6 +461,18 @@ export async function runDeterministicPlanner(input: {
     return handleFollowUp({ user, parsed, mcp, emit, cart });
   }
 
+  if (!parsed.wantsBetter && !parsed.wantsSummary && !parsed.wantsBest) {
+    const catalogueMiss = await catalogueMissReply({ mcp, emit, parsed });
+    if (catalogueMiss) {
+      return {
+        text: catalogueMiss,
+        preview: null,
+        confirmation_id: null,
+        awaiting: null,
+      };
+    }
+  }
+
   const ask = shouldAskClarifyingQuestion(parsed, user, cart.item_count);
   if (ask.ask) {
     return { text: ask.question, preview: null, confirmation_id: null, awaiting: null };
@@ -409,7 +498,15 @@ export async function runDeterministicPlanner(input: {
   const found = await collectCandidates(mcp, emit, user, parsed);
   if (found.restaurantMiss) {
     return {
-      text: `I could not find a restaurant named "${parsed.restaurantQuery}". I will not substitute a different id. Which restaurant or dish should I use?`,
+      text: RESTAURANT_NOT_IN_CATALOGUE,
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+  if (found.dishMiss) {
+    return {
+      text: DISH_NOT_IN_CATALOGUE,
       preview: null,
       confirmation_id: null,
       awaiting: null,
@@ -419,7 +516,7 @@ export async function runDeterministicPlanner(input: {
 
   if (found.candidates.length === 0) {
     return {
-      text: "I could not find a safe dish that matches your diet, allergens, and city. Try another dish or a higher budget?",
+      text: "I could not find a safe dish that matches your diet, allergens, and city. I want to help. Try another dish or a higher budget?",
       preview: null,
       confirmation_id: null,
       awaiting: null,
@@ -539,7 +636,7 @@ export function pendingConfirmationReply(
   awaiting?: "yes" | "high_value" | null,
 ): string {
   if (!cart?.items.length) {
-    return "The cart is empty. What should I order?";
+    return "The cart is empty. I want to help. What should I order?";
   }
   if (awaiting === "high_value") {
     const total = Number(preview?.total ?? cart.total);
@@ -569,7 +666,7 @@ async function handleFollowUp(input: {
   if (parsed.wantsSummary && !parsed.wantsBetter && !parsed.wantsBest) {
     if (!current) {
       return {
-        text: "The cart is empty. Tell me the dish, budget, and anything you cannot eat.",
+        text: "The cart is empty. I want to help. Tell me the dish, budget, and anything you cannot eat.",
         preview: null,
         confirmation_id: null,
         awaiting: null,
@@ -636,7 +733,7 @@ export function statusReplyFromCart(cart: CartView, latestOrder?: OrderView | nu
     if (latestOrder) {
       return `Order ${latestOrder.id} is ${latestOrder.status}, scored ETA ${latestOrder.eta_minutes} min. Proof is on the dish card.`;
     }
-    return "The cart is empty. What should I order?";
+    return "The cart is empty. I want to help. What should I order?";
   }
   const items = cart.items.map((item) => `${item.quantity}× ${item.name}`).join(", ");
   return `${items} from ${cart.restaurant_name ?? "the restaurant"}, ₹${cart.total}, scored ETA ${cart.eta_minutes ?? "?"} min. Proof is on the dish card.`;

@@ -4,7 +4,7 @@ import { getCart, getRestaurant } from "./commerce";
 import { query, transaction } from "./db";
 import { AppError } from "./errors";
 import { etaMinutes, resolveUserPin } from "./eta";
-import { assertOrderable } from "./guardrails";
+import { assertOrderable, assertWithinBudget } from "./guardrails";
 import { getMapProof } from "./map-proof";
 import type { CartView, UserProfile } from "./types";
 
@@ -33,6 +33,7 @@ export function profileHash(user: UserProfile): string {
     lng: user.lng,
     diet: user.diet,
     allergens: [...user.allergens].map((item) => item.toLowerCase()).sort(),
+    budget: user.budget,
   };
   return createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
@@ -77,6 +78,7 @@ export async function previewOrder(
 ) {
   const cart = await getCart(user);
   const restaurant = await assertCartOrderable(user, cart);
+  assertWithinBudget(user, cart.total);
   const highValue = cart.total > HIGH_VALUE_LIMIT;
   const highValueConfirmed = input.high_value_confirmed === true;
   if (highValue && !highValueConfirmed) {
@@ -168,6 +170,7 @@ export async function placeOrder(
 
   const cart = await getCart(user);
   const restaurant = await assertCartOrderable(user, cart);
+  assertWithinBudget(user, cart.total);
 
   return transaction(async (tx) => {
     const locked = await tx.query<{

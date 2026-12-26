@@ -318,3 +318,12 @@ export function sessionCookie(token: string): string {
   const maxAge = Math.floor(tokenTtlMs() / 1000);
   return `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
 }
+
+export function clearSessionCookie(): string {
+  return `${COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+export async function revokeToken(token: string | null | undefined): Promise<void> {
+  if (!token) return;
+  await query(`DELETE FROM auth_tokens WHERE token_hash = $1`, [hashToken(token)]);
+}

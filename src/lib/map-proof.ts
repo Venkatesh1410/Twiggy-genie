@@ -17,7 +17,9 @@ const LOOKUP_TIMEOUT_MS = 8000;
 type RouteResult = { road_km: number; road_minutes: number };
 
 const routeCache = new Map<string, RouteResult>();
+const failCache = new Map<string, number>();
 const inflight = new Map<string, Promise<RouteResult | null>>();
+const FAIL_CACHE_TTL_MS = 60_000;
 
 let fetchImpl: typeof fetch = fetch;
 
@@ -27,6 +29,7 @@ export function mapConfigured(): boolean {
 
 export function clearMapProofCache(): void {
   routeCache.clear();
+  failCache.clear();
   inflight.clear();
 }
 
@@ -35,7 +38,17 @@ export function setMapProofFetch(next: typeof fetch | null): void {
 }
 
 export function mapProofCacheSize(): number {
-  return routeCache.size;
+  return routeCache.size + failCache.size;
+}
+
+function failedRecently(cacheKey: string): boolean {
+  const until = failCache.get(cacheKey);
+  if (until == null) return false;
+  if (until <= Date.now()) {
+    failCache.delete(cacheKey);
+    return false;
+  }
+  return true;
 }
 
 function orsKey(): string | null {
@@ -149,13 +162,19 @@ async function lookupRoute(
   const cacheKey = mapProofCacheKey(restaurantId, from, to);
   const cached = routeCache.get(cacheKey);
   if (cached) return cached;
+  if (failedRecently(cacheKey)) return null;
 
   const pending = inflight.get(cacheKey);
   if (pending) return pending;
 
   const request = fetchRoadRoute(from, to)
     .then((route) => {
-      if (route) routeCache.set(cacheKey, route);
+      if (route) {
+        routeCache.set(cacheKey, route);
+        failCache.delete(cacheKey);
+      } else {
+        failCache.set(cacheKey, Date.now() + FAIL_CACHE_TTL_MS);
+      }
       return route;
     })
     .finally(() => {

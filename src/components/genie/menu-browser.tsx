@@ -1,27 +1,153 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, formatApiError, normalizeDishes, normalizeRestaurants } from "@/components/genie/api";
-import { AllergenChips, Rupee, VegMark } from "@/components/genie/dish-meta";
 import { PlatedFood } from "@/components/genie/plated-food";
 import { CUISINES, type Dish, type Restaurant } from "@/components/genie/types";
 
-function dishVisible(
-  dish: Dish,
-  diet: string | undefined,
-  allergens: string[] | undefined,
-  vegOnly: boolean,
-) {
-  if (vegOnly && dish.veg_type !== "veg") return false;
+const MENU_CATEGORIES = CUISINES.filter((item) => item !== "Seafood");
+
+const cream = "#F6EFE4";
+const saffron = "#E36A2C";
+const terracotta = "#C4512A";
+const brown = "#3A2418";
+const mutedSaffron = "#E08A3C";
+const card = "#2a1a12";
+
+type MenuDish = Dish & {
+  restaurant: Restaurant;
+};
+
+function dishVisible(dish: Dish, diet: string | undefined, allergens: string[] | undefined) {
   if (diet === "veg" && dish.veg_type !== "veg") return false;
   if (diet === "jain" && dish.jain_friendly !== true) return false;
   if (diet === "eggetarian" && dish.veg_type === "nonveg") return false;
   const blocked = new Set((allergens ?? []).map((item) => item.toLowerCase()));
   return !(dish.allergens ?? []).some((allergen) => blocked.has(allergen.toLowerCase()));
+}
+
+function dietLabel(dish: Dish) {
+  if (dish.veg_type === "veg") return "Veg";
+  if (dish.veg_type === "egg") return "Egg";
+  if (dish.veg_type === "nonveg") return "Non-veg";
+  return "Diet n/a";
+}
+
+function matchesQuery(item: MenuDish, query: string) {
+  if (!query) return true;
+  const haystack = [item.name, item.restaurant.name, item.restaurant.cuisine ?? ""]
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(query);
+}
+
+function restaurantClosed(restaurant: Restaurant) {
+  return restaurant.is_open === false;
+}
+
+function CategoryIcon({ label }: { label: string }) {
+  const common = {
+    width: 22,
+    height: 22,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.8,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    "aria-hidden": true,
+  };
+  const icons: Record<string, ReactNode> = {
+    All: (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="8" />
+        <path d="M8 12h8M12 8v8" />
+      </svg>
+    ),
+    "South Indian": (
+      <svg {...common}>
+        <ellipse cx="12" cy="15" rx="8" ry="3.2" />
+        <path d="M7 14.5c.8-4.5 9.2-4.5 10 0" />
+        <path d="M9 11.5c.6-2 5.4-2 6 0" />
+      </svg>
+    ),
+    "North Indian": (
+      <svg {...common}>
+        <path d="M5 17h14" />
+        <path d="M7 17c.5-6 9.5-6 10 0" />
+        <path d="M12 6v4" />
+        <path d="M10 8h4" />
+      </svg>
+    ),
+    Biryani: (
+      <svg {...common}>
+        <path d="M6 10h12v2H6z" />
+        <path d="M7 12h10l-1 7H8l-1-7Z" />
+        <path d="M9 8c1-2 5-2 6 0" />
+      </svg>
+    ),
+    "Street Food": (
+      <svg {...common}>
+        <path d="M4 16h16" />
+        <path d="M6 16c.4-5 11.6-5 12 0" />
+        <circle cx="9" cy="12" r="1" />
+        <circle cx="15" cy="12" r="1" />
+      </svg>
+    ),
+    Chinese: (
+      <svg {...common}>
+        <path d="M4 9h16l-2.2 9H6.2L4 9Z" />
+        <path d="M8 9c0-2.4 8-2.4 8 0" />
+        <path d="M9 13h6" />
+      </svg>
+    ),
+    Desserts: (
+      <svg {...common}>
+        <path d="M8 12h8l-.8 7H8.8L8 12Z" />
+        <path d="M9 12c0-2.8 6-2.8 6 0" />
+        <path d="M12 6.5v2.2" />
+        <circle cx="12" cy="5.6" r="1.1" />
+      </svg>
+    ),
+    Healthy: (
+      <svg {...common}>
+        <path d="M12 20c5.5-3.6 6.5-9.2 3.6-12.2-2.4 1.7-3.6 1.7-3.6 1.7s-1.2 0-3.6-1.7C5.5 10.8 6.5 16.4 12 20Z" />
+        <path d="M12 9.5v7" />
+      </svg>
+    ),
+  };
+  return icons[label] ?? icons.All;
+}
+
+async function loadMenus(
+  restaurants: Restaurant[],
+  onBatch?: (dishes: MenuDish[]) => void,
+) {
+  const loaded: MenuDish[] = [];
+  const failures: string[] = [];
+  const queue = [...restaurants];
+
+  async function worker() {
+    while (queue.length > 0) {
+      const restaurant = queue.shift();
+      if (!restaurant) return;
+      try {
+        const body = await api(`/api/restaurants/${encodeURIComponent(restaurant.id)}/menu`);
+        const menuRestaurant = normalizeRestaurants({ restaurants: [(body as { restaurant?: unknown }).restaurant] })[0];
+        const kitchen = menuRestaurant
+          ? { ...restaurant, ...menuRestaurant, eta: menuRestaurant.eta ?? restaurant.eta }
+          : restaurant;
+        const batch = normalizeDishes(body).map((dish) => ({ ...dish, restaurant: kitchen }));
+        loaded.push(...batch);
+        onBatch?.(batch);
+      } catch (err) {
+        failures.push(formatApiError(err, `GET /api/restaurants/${restaurant.id}/menu`));
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: Math.min(10, restaurants.length) }, () => worker()));
+  return { loaded, failures };
 }
 
 export function MenuBrowser({
@@ -39,85 +165,106 @@ export function MenuBrowser({
   onAdded: () => void;
   startCuisine?: string;
 }) {
+  const initialCuisine = MENU_CATEGORIES.includes(startCuisine as (typeof MENU_CATEGORIES)[number])
+    ? startCuisine
+    : "";
   const [q, setQ] = useState("");
-  const [cuisine, setCuisine] = useState(startCuisine);
-  const [veg, setVeg] = useState(diet === "veg" || diet === "jain");
-  const [maxPrice, setMaxPrice] = useState("300");
-  const [restaurants, setRestaurants] = useState<Restaurant[]>([]);
-  const [selected, setSelected] = useState<Restaurant | null>(null);
-  const [dishes, setDishes] = useState<Dish[]>([]);
-  const [detail, setDetail] = useState<Dish | null>(null);
+  const [cuisine, setCuisine] = useState(initialCuisine);
+  const [catalogue, setCatalogue] = useState<MenuDish[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [searched, setSearched] = useState(false);
-
-  async function search(nextCuisine = cuisine) {
-    setBusy(true);
-    setError(null);
-    setDetail(null);
-    const params = new URLSearchParams();
-    if (city) params.set("city", city);
-    if (nextCuisine) params.set("cuisine", nextCuisine);
-    if (veg) params.set("veg", "true");
-    if (maxPrice) params.set("max_price", maxPrice);
-    if (q) params.set("q", q);
-    try {
-      const body = await api(`/api/restaurants?${params.toString()}`);
-      setRestaurants(normalizeRestaurants(body));
-      setSearched(true);
-    } catch (err) {
-      setRestaurants([]);
-      setError(formatApiError(err, "GET /api/restaurants"));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [addingId, setAddingId] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [apiHits, setApiHits] = useState<{ query: string; ids: string[] }>({ query: "", ids: [] });
 
   useEffect(() => {
-    if (disabled) return;
     let cancelled = false;
-    const params = new URLSearchParams();
-    if (city) params.set("city", city);
-    if (startCuisine) params.set("cuisine", startCuisine);
-    if (veg) params.set("veg", "true");
-    if (maxPrice) params.set("max_price", maxPrice);
-    void api(`/api/restaurants?${params.toString()}`)
-      .then((body) => {
+
+    async function load() {
+      setBusy(true);
+      setLoaded(false);
+      setError(null);
+      const params = new URLSearchParams();
+      if (city) params.set("city", city);
+      if (cuisine) params.set("cuisine", cuisine);
+
+      try {
+        const restaurantBody = await api(`/api/restaurants?${params.toString()}`);
+        const restaurants = normalizeRestaurants(restaurantBody);
         if (cancelled) return;
-        setRestaurants(normalizeRestaurants(body));
-        setSearched(true);
-        setError(null);
-      })
-      .catch((err: unknown) => {
+        setCatalogue([]);
+        const { loaded: dishes, failures } = await loadMenus(restaurants, (batch) => {
+          if (!cancelled) setCatalogue((current) => [...current, ...batch]);
+        });
         if (cancelled) return;
-        setRestaurants([]);
+        setCatalogue(dishes);
+        setLoaded(true);
+        if (failures.length > 0 && dishes.length === 0) {
+          setError(failures[0] ?? "Menus could not be loaded.");
+        } else if (failures.length > 0) {
+          setError(`${failures.length} kitchen menu${failures.length === 1 ? "" : "s"} could not be loaded.`);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        setCatalogue([]);
+        setLoaded(true);
         setError(formatApiError(err, "GET /api/restaurants"));
-      });
+      } finally {
+        if (!cancelled) setBusy(false);
+      }
+    }
+
+    void load();
     return () => {
       cancelled = true;
     };
-    // Mood taps must not retrigger this search. Diet and allergens stay on the saved profile.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [disabled, city, startCuisine]);
+  }, [city, cuisine, reloadKey]);
 
-  async function openMenu(restaurant: Restaurant) {
-    setSelected(restaurant);
-    setDetail(null);
-    setBusy(true);
-    setError(null);
-    try {
-      const body = await api(`/api/restaurants/${encodeURIComponent(restaurant.id)}/menu`);
-      setDishes(normalizeDishes(body));
-    } catch (err) {
-      setDishes([]);
-      setError(formatApiError(err, `GET /api/restaurants/${restaurant.id}/menu`));
-    } finally {
-      setBusy(false);
+  useEffect(() => {
+    const query = q.trim();
+    if (!query) return;
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      const params = new URLSearchParams();
+      if (city) params.set("city", city);
+      if (cuisine) params.set("cuisine", cuisine);
+      params.set("q", query);
+      void api(`/api/restaurants?${params.toString()}`)
+        .then((body) => {
+          if (cancelled) return;
+          setApiHits({
+            query,
+            ids: normalizeRestaurants(body).map((restaurant) => restaurant.id),
+          });
+        })
+        .catch(() => {
+          if (cancelled) return;
+          setApiHits({ query, ids: [] });
+        });
+    }, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [city, cuisine, q]);
+
+  const visibleDishes = useMemo(() => {
+    const query = q.trim().toLowerCase();
+    const restaurantHits = new Set(apiHits.query === q.trim() ? apiHits.ids : []);
+    return catalogue.filter((dish) => {
+      if (!dishVisible(dish, diet, allergens)) return false;
+      if (!query) return true;
+      return matchesQuery(dish, query) || restaurantHits.has(dish.restaurant.id);
+    });
+  }, [catalogue, diet, allergens, q, apiHits]);
+
+  async function addDish(dish: MenuDish) {
+    if (restaurantClosed(dish.restaurant)) {
+      setError(`${dish.restaurant.name} is closed and cannot take an order.`);
+      return;
     }
-  }
-
-  async function addDish(dish: Dish) {
-    setBusy(true);
+    setAddingId(dish.id);
     setError(null);
     try {
       await api("/api/cart", {
@@ -128,258 +275,310 @@ export function MenuBrowser({
     } catch (err) {
       setError(formatApiError(err, "POST /api/cart"));
     } finally {
-      setBusy(false);
+      setAddingId(null);
     }
   }
 
-  const visibleDishes = dishes.filter((dish) => dishVisible(dish, diet, allergens, veg));
+  const tap = {
+    minHeight: 44,
+    minWidth: 44,
+    fontFamily: "var(--font-plus-jakarta), 'Plus Jakarta Sans', ui-sans-serif, sans-serif",
+  } as const;
 
   return (
-    <Card className="twiggy-panel">
-      <CardHeader>
-        <p className="twiggy-kicker">Menu</p>
-        <CardTitle className="text-3xl font-bold tracking-tight text-white">
-          {detail ? detail.name : selected ? selected.name : "Browse kitchens"}
-        </CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        {disabled ? (
-          <p className="text-sm text-muted-foreground">Log in to browse kitchens and add dishes.</p>
-        ) : null}
-        {error ? (
-          <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
-            {error} Retry the search, or open another kitchen.
-          </p>
-        ) : null}
-        {detail && selected ? (
-          <div className="grid gap-4">
-            <Button
+    <section
+      className="twiggy-menu-dark grid gap-4"
+      style={{
+        background: brown,
+        color: cream,
+        borderRadius: "1.35rem",
+        padding: "1.15rem",
+        fontFamily: "var(--font-plus-jakarta), 'Plus Jakarta Sans', ui-sans-serif, sans-serif",
+      }}
+    >
+      <style>{`
+        .twiggy-menu-dark .twiggy-menu-card {
+          display: grid;
+          grid-template-columns: 6.6rem minmax(0, 1fr);
+          gap: 0.9rem;
+          align-items: stretch;
+        }
+        .twiggy-menu-dark .twiggy-menu-photo {
+          min-height: 6.6rem;
+        }
+        .twiggy-menu-dark input::placeholder {
+          color: #e08a3c;
+          opacity: 0.9;
+        }
+        @media (min-width: 768px) {
+          .twiggy-menu-dark .twiggy-menu-card {
+            grid-template-columns: 9.5rem minmax(0, 1fr);
+          }
+          .twiggy-menu-dark .twiggy-menu-photo {
+            min-height: 9.5rem;
+          }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .twiggy-menu-dark,
+          .twiggy-menu-dark * {
+            animation: none !important;
+            transition: none !important;
+          }
+        }
+      `}</style>
+
+      <div className="grid gap-1">
+        <h2
+          style={{
+            margin: 0,
+            fontSize: "clamp(2.2rem, 7vw, 3.1rem)",
+            lineHeight: 0.95,
+            letterSpacing: "0.08em",
+            color: saffron,
+            fontWeight: 800,
+          }}
+        >
+          MENU
+        </h2>
+        <p
+          style={{
+            margin: 0,
+            letterSpacing: "0.18em",
+            textTransform: "uppercase",
+            color: mutedSaffron,
+            fontSize: "0.78rem",
+            fontWeight: 700,
+          }}
+        >
+          Twiggy Genie{city ? ` · ${city}` : ""}
+        </p>
+      </div>
+
+      {disabled ? (
+        <p style={{ margin: 0, fontSize: "0.95rem", color: cream }}>Log in to add dishes to the cart.</p>
+      ) : null}
+
+      {error ? (
+        <div
+          role="alert"
+          style={{
+            background: card,
+            border: `1px solid ${mutedSaffron}`,
+            borderRadius: "0.9rem",
+            padding: "0.75rem 0.9rem",
+            color: cream,
+          }}
+        >
+          <p style={{ margin: 0 }}>{error}</p>
+          <button
+            type="button"
+            onClick={() => setReloadKey((value) => value + 1)}
+            style={{
+              ...tap,
+              marginTop: "0.6rem",
+              border: "none",
+              borderRadius: "999px",
+              background: saffron,
+              color: cream,
+              padding: "0 1rem",
+              fontWeight: 700,
+              cursor: "pointer",
+            }}
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
+
+      <label className="grid gap-1" htmlFor="menu-q" style={{ color: cream, fontWeight: 600 }}>
+        Search
+        <input
+          id="menu-q"
+          value={q}
+          onChange={(event) => setQ(event.target.value)}
+          placeholder="Search dishes, cuisines, kitchens…"
+          style={{
+            ...tap,
+            width: "100%",
+            borderRadius: "999px",
+            border: `1px solid ${mutedSaffron}`,
+            background: card,
+            color: cream,
+            padding: "0 1rem",
+            fontSize: "1rem",
+          }}
+        />
+      </label>
+
+      <div
+        aria-label="Categories"
+        style={{
+          display: "flex",
+          gap: "0.7rem",
+          overflowX: "auto",
+          paddingBottom: "0.25rem",
+        }}
+      >
+        {["", ...MENU_CATEGORIES].map((item) => {
+          const selected = cuisine === item;
+          const label = item || "All";
+          return (
+            <button
+              key={label}
               type="button"
-              variant="outline"
-              onClick={() => setDetail(null)}
+              aria-pressed={selected}
+              onClick={() => setCuisine(item)}
+              style={{
+                ...tap,
+                display: "grid",
+                justifyItems: "center",
+                gap: "0.35rem",
+                border: "none",
+                background: "transparent",
+                color: cream,
+                padding: 0,
+                cursor: "pointer",
+                minWidth: 64,
+              }}
             >
-              Back to menu
-            </Button>
-            <PlatedFood name={detail.name} size="lg" />
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-2xl font-bold tracking-tight text-white">{detail.name}</p>
-                <p className="text-sm text-muted-foreground">
-                  {selected.name}
-                  {selected.cuisine ? ` · ${selected.cuisine}` : ""}
-                </p>
-              </div>
-              <p className="text-xl font-semibold text-white">
-                <Rupee value={detail.price} />
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <VegMark vegType={detail.veg_type} />
-              {detail.jain_friendly ? <span className="text-xs text-muted-foreground">Jain-friendly</span> : null}
-              {typeof detail.spice_level === "number" ? (
-                <span className="text-xs text-muted-foreground">Spice {detail.spice_level}</span>
-              ) : null}
-              {typeof detail.prep_minutes === "number" ? (
-                <span className="text-xs text-muted-foreground">{detail.prep_minutes} min prep</span>
-              ) : null}
-              {typeof selected.eta === "number" ? (
-                <span className="text-xs text-muted-foreground">Kitchen ETA {selected.eta} min</span>
-              ) : null}
-            </div>
-            <AllergenChips allergens={detail.allergens} />
-            <p className="text-sm text-muted-foreground">
-              This plate uses the real dish name. The catalogue has no dish photo, so the plated
-              treatment stays the same for every item.
-            </p>
-            <Button
-              type="button"
-              className="h-12"
-              disabled={disabled || busy}
-              onClick={() => void addDish(detail)}
-            >
-              Add to cart
-            </Button>
-          </div>
-        ) : (
-          <>
-            <div className="twiggy-category-row" aria-label="Categories">
-              <Button
-                type="button"
-                size="sm"
-                variant={cuisine === "" ? "default" : "outline"}
-                onClick={() => {
-                  setCuisine("");
-                  setSelected(null);
-                  void search("");
+              <span
+                style={{
+                  width: 52,
+                  height: 52,
+                  borderRadius: "999px",
+                  display: "grid",
+                  placeItems: "center",
+                  background: selected ? saffron : card,
+                  color: selected ? cream : mutedSaffron,
+                  border: selected ? "none" : `1px solid ${mutedSaffron}`,
                 }}
-                disabled={disabled || busy}
               >
-                All
-              </Button>
-              {CUISINES.map((item) => (
-                <Button
-                  key={item}
-                  type="button"
-                  size="sm"
-                  variant={cuisine === item ? "default" : "outline"}
-                  onClick={() => {
-                    setCuisine(item);
-                    setSelected(null);
-                    void search(item);
-                  }}
-                  disabled={disabled || busy}
-                >
-                  {item}
-                </Button>
-              ))}
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div className="grid gap-1">
-                <Label htmlFor="menu-q">Search</Label>
-                <Input
-                  id="menu-q"
-                  value={q}
-                  onChange={(event) => setQ(event.target.value)}
-                  placeholder="Dosa, chaat, biryani"
-                />
+                <CategoryIcon label={label} />
+              </span>
+              <span style={{ fontSize: "0.72rem", fontWeight: 700, whiteSpace: "nowrap" }}>{label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {busy ? (
+        <p role="status" style={{ margin: 0, color: cream }}>
+          Loading dishes from open and closed kitchens…
+        </p>
+      ) : null}
+
+      {!busy && loaded && visibleDishes.length === 0 && !error ? (
+        <p style={{ margin: 0, color: cream }}>
+          {cuisine
+            ? `No ${cuisine} dishes are on this ${city ?? "city"} menu for the saved diet and allergens. Try another category, dish, or kitchen.`
+            : "No dishes match this search, saved diet, and allergens. Try another dish, cuisine, or kitchen."}
+        </p>
+      ) : null}
+
+      <ul
+        style={{
+          listStyle: "none",
+          margin: 0,
+          padding: 0,
+          display: "grid",
+          gap: "0.85rem",
+        }}
+      >
+        {visibleDishes.map((dish) => {
+          const closed = restaurantClosed(dish.restaurant);
+          const eta = dish.restaurant.eta;
+          return (
+            <li
+              key={dish.id}
+              className="twiggy-menu-card"
+              style={{
+                background: card,
+                border: `1px solid color-mix(in srgb, ${mutedSaffron} 35%, ${brown})`,
+                borderRadius: "1.15rem",
+                padding: "0.7rem",
+              }}
+            >
+              <div className="twiggy-menu-photo">
+                <PlatedFood name={dish.name} size="lg" />
               </div>
-              <div className="grid gap-1">
-                <Label htmlFor="menu-price">Max dish price (₹)</Label>
-                <Input
-                  id="menu-price"
-                  type="number"
-                  value={maxPrice}
-                  onChange={(event) => setMaxPrice(event.target.value)}
-                />
-              </div>
-              <label className="flex items-end gap-2 pb-1 text-sm">
-                <input type="checkbox" checked={veg} onChange={(event) => setVeg(event.target.checked)} />
-                Veg only
-              </label>
-            </div>
-            <Button type="button" className="h-11" onClick={() => void search()} disabled={disabled || busy}>
-              Find restaurants
-            </Button>
-            {busy && restaurants.length === 0 && !selected && !error ? (
-              <p className="text-sm" role="status">
-                Looking through open kitchens…
-              </p>
-            ) : null}
-            {selected ? (
-              <div className="grid gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="font-medium text-white">
-                    {selected.name}
-                    {typeof selected.eta === "number" ? ` · ETA ${selected.eta} min` : ""}
+              <div style={{ display: "grid", gap: "0.4rem", alignContent: "center", minWidth: 0 }}>
+                <div style={{ display: "flex", justifyContent: "space-between", gap: "0.7rem" }}>
+                  <p style={{ margin: 0, fontSize: "1.12rem", fontWeight: 700, lineHeight: 1.2, color: cream }}>
+                    {dish.name}
                   </p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setSelected(null);
-                      setDetail(null);
+                  <p style={{ margin: 0, fontWeight: 800, color: saffron, whiteSpace: "nowrap" }}>
+                    {typeof dish.price === "number" ? `₹${dish.price}` : "Price on request"}
+                  </p>
+                </div>
+                <div
+                  aria-hidden="true"
+                  style={{ height: 1, background: mutedSaffron, opacity: 0.7, width: "100%" }}
+                />
+                <p style={{ margin: 0, fontSize: "0.88rem", color: cream, opacity: 0.82 }}>
+                  {dish.restaurant.name}
+                  {dish.restaurant.cuisine ? ` · ${dish.restaurant.cuisine}` : ""}
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
+                  <span
+                    style={{
+                      border: `1px solid ${mutedSaffron}`,
+                      color: cream,
+                      borderRadius: "999px",
+                      padding: "0.12rem 0.55rem",
+                      fontSize: "0.75rem",
+                      fontWeight: 700,
                     }}
                   >
-                    Back to list
-                  </Button>
-                </div>
-                {visibleDishes.length === 0 && !error ? (
-                  <p className="text-sm text-muted-foreground">
-                    No dishes on this menu match the current diet and allergens.
-                  </p>
-                ) : null}
-                <ul className="twiggy-menu-grid">
-                  {visibleDishes.map((dish) => (
-                    <li key={dish.id} className="rounded-[1.2rem] border border-[#E0B15A]/20 bg-[#1C1C1C] p-3">
-                      <button
-                        type="button"
-                        className="grid w-full gap-3 text-left"
-                        onClick={() => setDetail(dish)}
-                      >
-                        <PlatedFood name={dish.name} />
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <p className="text-lg font-bold leading-tight tracking-tight text-white">{dish.name}</p>
-                            <p className="text-xs text-muted-foreground">{selected.name}</p>
-                          </div>
-                          <p className="font-semibold text-white">
-                            <Rupee value={dish.price} />
-                          </p>
-                        </div>
-                      </button>
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
-                        <VegMark vegType={dish.veg_type} />
-                        {dish.jain_friendly ? <span className="text-xs text-muted-foreground">Jain-friendly</span> : null}
-                        {typeof dish.spice_level === "number" ? (
-                          <span className="text-xs text-muted-foreground">Spice {dish.spice_level}</span>
-                        ) : null}
-                        {typeof dish.prep_minutes === "number" ? (
-                          <span className="text-xs text-muted-foreground">{dish.prep_minutes} min prep</span>
-                        ) : null}
-                      </div>
-                      <div className="mt-2">
-                        <AllergenChips allergens={dish.allergens} />
-                      </div>
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => setDetail(dish)}
-                        >
-                          Dish detail
-                        </Button>
-                        <Button
-                          type="button"
-                          disabled={disabled || busy}
-                          onClick={() => void addDish(dish)}
-                        >
-                          Add to cart
-                        </Button>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ) : (
-              <ul className="twiggy-home-grid">
-                {!busy && searched && restaurants.length === 0 && !error ? (
-                  <li className="text-sm text-muted-foreground">
-                    No kitchens matched this search. Try another dish, cuisine, or price.
-                  </li>
-                ) : null}
-                {!busy && !searched && restaurants.length === 0 && !error ? (
-                  <li className="text-sm text-muted-foreground">
-                    Search by dish, cuisine, or price to load kitchens.
-                  </li>
-                ) : null}
-                {restaurants.map((restaurant) => (
-                  <li key={restaurant.id}>
-                    <button
-                      type="button"
-                      className="grid w-full gap-3 rounded-[1.2rem] border border-[#E0B15A]/20 bg-[#1C1C1C] p-3 text-left"
-                      onClick={() => void openMenu(restaurant)}
-                      disabled={disabled || busy}
+                    {dietLabel(dish)}
+                  </span>
+                  {dish.jain_friendly ? (
+                    <span style={{ fontSize: "0.75rem", color: mutedSaffron }}>Jain-friendly</span>
+                  ) : null}
+                  {typeof eta === "number" ? (
+                    <span style={{ fontSize: "0.75rem", color: cream, opacity: 0.8 }}>ETA {eta} min</span>
+                  ) : null}
+                  {closed ? (
+                    <span
+                      style={{
+                        fontSize: "0.75rem",
+                        fontWeight: 700,
+                        color: cream,
+                        background: terracotta,
+                        borderRadius: "999px",
+                        padding: "0.12rem 0.55rem",
+                      }}
                     >
-                      <PlatedFood name={restaurant.name} />
-                      <div>
-                        <p className="text-lg font-bold tracking-tight text-white">{restaurant.name}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {restaurant.cuisine ?? "Kitchen"}
-                          {restaurant.city ? ` · ${restaurant.city}` : ""}
-                          {typeof restaurant.rating === "number" ? ` · ${restaurant.rating}★` : ""}
-                          {restaurant.is_open === false ? " · Closed" : ""}
-                          {typeof restaurant.eta === "number" ? ` · ETA ${restaurant.eta} min` : ""}
-                        </p>
-                      </div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </CardContent>
-    </Card>
+                      Closed
+                    </span>
+                  ) : null}
+                </div>
+                <p style={{ margin: 0, fontSize: "0.78rem", color: cream, opacity: 0.75 }}>
+                  {(dish.allergens ?? []).length > 0
+                    ? `Allergens: ${(dish.allergens ?? []).map((item) => item.replace("_", " ")).join(", ")}`
+                    : "No listed allergens"}
+                </p>
+                <button
+                  type="button"
+                  disabled={disabled || closed || addingId === dish.id}
+                  onClick={() => void addDish(dish)}
+                  style={{
+                    ...tap,
+                    width: "100%",
+                    border: "none",
+                    borderRadius: "0.85rem",
+                    background: closed || disabled ? "#5a4032" : saffron,
+                    color: cream,
+                    fontWeight: 700,
+                    cursor: disabled || closed ? "not-allowed" : "pointer",
+                  }}
+                >
+                  {closed ? "Kitchen closed" : addingId === dish.id ? "Adding…" : "Add"}
+                </button>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

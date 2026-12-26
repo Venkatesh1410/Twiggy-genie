@@ -110,6 +110,44 @@ describe("Twiggy map proof", { timeout: 120000 }, () => {
     mapProof.clearMapProofCache();
   });
 
+  test("one order reuses cached map proof across cart, preview, place, and track", async () => {
+    process.env.ORS_API_KEY = "test-ors-key";
+    mapProof.clearMapProofCache();
+    let calls = 0;
+    mapProof.setMapProofFetch(async () => {
+      calls += 1;
+      return new Response(
+        JSON.stringify({ routes: [{ summary: { distance: 3420, duration: 540 } }] }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    });
+
+    const user = (
+      await auth.createEvalUser({
+        diet: "veg",
+        allergens: [],
+        city: "Bengaluru",
+        budget: 500,
+      })
+    ).user;
+    await commerce.addToCart(user, { dish_id: "D0001" });
+    const cart = await commerce.getCart(user);
+    const preview = await checkout.previewOrder(user);
+    const placed = await checkout.placeOrder(user, { confirmation_id: preview.confirmation_id });
+    const tracked = await commerce.viewOrder(user, placed.order.id);
+    assert.equal(calls, 1);
+    assert.equal(cart.map_proof?.road_km, 3.42);
+    assert.equal(preview.map_proof?.road_km, cart.map_proof?.road_km);
+    assert.equal(placed.order.map_proof?.road_km, cart.map_proof?.road_km);
+    assert.equal(tracked.map_proof?.road_km, cart.map_proof?.road_km);
+    assert.equal(cart.map_proof?.scored_eta_minutes, cart.eta_minutes);
+    assert.equal(placed.order.eta_minutes, cart.eta_minutes);
+
+    mapProof.setMapProofFetch(null);
+    delete process.env.ORS_API_KEY;
+    mapProof.clearMapProofCache();
+  });
+
   test("missing key or failed map call keeps scored ETA and reports road lookup unavailable", async () => {
     delete process.env.ORS_API_KEY;
     mapProof.clearMapProofCache();
@@ -147,6 +185,12 @@ describe("Twiggy map proof", { timeout: 120000 }, () => {
     assert.equal(failed.map_proof?.road_lookup_available, false);
     assert.equal(failed.map_proof?.scored_eta_minutes, failed.eta_minutes);
     assert.equal(failed.map_proof?.expected_delivery_minutes, failed.eta_minutes);
+    const failedAgain = await commerce.getCart(user);
+    const failedPreview = await checkout.previewOrder(user);
+    assert.equal(calls, 1);
+    assert.equal(failedAgain.map_proof?.road_lookup_available, false);
+    assert.equal(failedPreview.map_proof?.road_lookup_available, false);
+    assert.equal(failedPreview.eta_minutes, failed.eta_minutes);
 
     const turn = await genie.runGenieTurn({
       user,
