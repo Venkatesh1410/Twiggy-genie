@@ -276,7 +276,7 @@ export function TwiggyApp() {
       setPreview(null);
       setScreen("placed");
       await refreshCart();
-      await refreshLatestOrder();
+      void refreshLatestOrder();
     } catch (err) {
       setPreviewError(formatApiError(err, "POST /api/orders"));
     } finally {

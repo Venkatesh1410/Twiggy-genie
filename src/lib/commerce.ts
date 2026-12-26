@@ -602,6 +602,56 @@ async function orderMapProof(
   prepMinutes: number,
 ) {
   const restaurant = await getRestaurant(row.restaurant_id);
+  return mapProofForOrder(user, row, restaurant ?? undefined, prepMinutes);
+}
+
+type OrderItemRow = {
+  order_id?: string;
+  dish_id: string;
+  name: string;
+  quantity: number | string;
+  unit_price: number | string;
+  veg_type: string | null;
+  allergens: unknown;
+};
+
+function mapOrderItem(row: OrderItemRow) {
+  return {
+    dish_id: row.dish_id,
+    name: row.name,
+    quantity: asNumber(row.quantity),
+    unit_price: asNumber(row.unit_price),
+    line_total: asNumber(row.unit_price) * asNumber(row.quantity),
+    veg_type: row.veg_type,
+    allergens: asStringArray(row.allergens),
+  };
+}
+
+async function loadOrderItems(orderId: string) {
+  const items = await query<OrderItemRow>(
+    `SELECT * FROM order_items WHERE order_id = $1 ORDER BY dish_id`,
+    [orderId],
+  );
+  return items.rows.map(mapOrderItem);
+}
+
+async function restaurantsByIds(ids: string[]): Promise<Map<string, Restaurant>> {
+  const unique = [...new Set(ids.filter(Boolean))];
+  if (unique.length === 0) return new Map();
+  const placeholders = unique.map((_, index) => `$${index + 1}`).join(", ");
+  const result = await query<RestaurantRow>(
+    `SELECT * FROM restaurants WHERE id IN (${placeholders})`,
+    unique,
+  );
+  return new Map(result.rows.map((row) => [row.id, mapRestaurant(row)]));
+}
+
+async function mapProofForOrder(
+  user: UserProfile,
+  row: OrderRow,
+  restaurant: Restaurant | undefined,
+  prepMinutes: number,
+) {
   if (!restaurant) return null;
   const pin = resolveUserPin({
     lat: asNumberOrNull(row.lat) ?? user.lat,
@@ -617,24 +667,29 @@ async function orderMapProof(
   });
 }
 
-async function loadOrderItems(orderId: string) {
-  const items = await query<{
-    dish_id: string;
-    name: string;
-    quantity: number | string;
-    unit_price: number | string;
-    veg_type: string | null;
-    allergens: unknown;
-  }>(`SELECT * FROM order_items WHERE order_id = $1 ORDER BY dish_id`, [orderId]);
-  return items.rows.map((row) => ({
-    dish_id: row.dish_id,
-    name: row.name,
-    quantity: asNumber(row.quantity),
-    unit_price: asNumber(row.unit_price),
-    line_total: asNumber(row.unit_price) * asNumber(row.quantity),
-    veg_type: row.veg_type,
-    allergens: asStringArray(row.allergens),
-  }));
+function orderViewFromRow(
+  user: UserProfile,
+  row: OrderRow & { restaurant_name: string | null },
+  items: ReturnType<typeof mapOrderItem>[],
+  mapProof: OrderView["map_proof"],
+): OrderView {
+  return {
+    id: row.id,
+    user_id: row.user_id,
+    restaurant_id: row.restaurant_id,
+    restaurant_name: row.restaurant_name,
+    status: computedOrderStatus(row),
+    items,
+    total: asNumber(row.total),
+    eta_minutes: asNumber(row.eta_minutes),
+    address: row.address,
+    city: row.city,
+    lat: asNumberOrNull(row.lat),
+    lng: asNumberOrNull(row.lng),
+    placed_at: asIso(row.placed_at),
+    cancelled_at: row.cancelled_at ? asIso(row.cancelled_at) : null,
+    map_proof: mapProof,
+  };
 }
 
 function computedOrderStatus(row: OrderRow): OrderStatus {
@@ -674,6 +729,21 @@ export async function viewOrder(user: UserProfile, orderId: string): Promise<Ord
   };
 }
 
+export async function latestOrder(user: UserProfile): Promise<OrderView | null> {
+  const result = await query<OrderRow & { restaurant_name: string | null }>(
+    `SELECT o.*, r.name AS restaurant_name
+     FROM orders o
+     LEFT JOIN restaurants r ON r.id = o.restaurant_id
+     WHERE o.user_id = $1
+     ORDER BY o.placed_at DESC
+     LIMIT 1`,
+    [user.id],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return viewOrder(user, row.id);
+}
+
 export async function listOrders(user: UserProfile): Promise<OrderView[]> {
   const result = await query<OrderRow & { restaurant_name: string | null }>(
     `SELECT o.*, r.name AS restaurant_name
@@ -683,28 +753,53 @@ export async function listOrders(user: UserProfile): Promise<OrderView[]> {
      ORDER BY o.placed_at DESC`,
     [user.id],
   );
-  const orders: OrderView[] = [];
-  for (const row of result.rows) {
-    const prep = await orderPrepMinutes(row.id);
-    orders.push({
-      id: row.id,
-      user_id: row.user_id,
-      restaurant_id: row.restaurant_id,
-      restaurant_name: row.restaurant_name,
-      status: computedOrderStatus(row),
-      items: await loadOrderItems(row.id),
-      total: asNumber(row.total),
-      eta_minutes: asNumber(row.eta_minutes),
-      address: row.address,
-      city: row.city,
-      lat: asNumberOrNull(row.lat),
-      lng: asNumberOrNull(row.lng),
-      placed_at: asIso(row.placed_at),
-      cancelled_at: row.cancelled_at ? asIso(row.cancelled_at) : null,
-      map_proof: await orderMapProof(user, row, prep),
-    });
+  if (result.rows.length === 0) return [];
+
+  const [itemRows, prepRows, restaurants] = await Promise.all([
+    query<OrderItemRow>(
+      `SELECT oi.*
+       FROM order_items oi
+       JOIN orders o ON o.id = oi.order_id
+       WHERE o.user_id = $1
+       ORDER BY oi.dish_id`,
+      [user.id],
+    ),
+    query<{ order_id: string; prep_minutes: number | string | null }>(
+      `SELECT oi.order_id, MAX(d.prep_minutes) AS prep_minutes
+       FROM order_items oi
+       JOIN dishes d ON d.id = oi.dish_id
+       JOIN orders o ON o.id = oi.order_id
+       WHERE o.user_id = $1
+       GROUP BY oi.order_id`,
+      [user.id],
+    ),
+    restaurantsByIds(result.rows.map((row) => row.restaurant_id)),
+  ]);
+
+  const itemsByOrder = new Map<string, ReturnType<typeof mapOrderItem>[]>();
+  for (const row of itemRows.rows) {
+    const orderId = row.order_id;
+    if (!orderId) continue;
+    const list = itemsByOrder.get(orderId) ?? [];
+    list.push(mapOrderItem(row));
+    itemsByOrder.set(orderId, list);
   }
-  return orders;
+  const prepByOrder = new Map(
+    prepRows.rows.map((row) => [row.order_id, asNumber(row.prep_minutes ?? 0)]),
+  );
+
+  return Promise.all(
+    result.rows.map(async (row) => {
+      const prep = prepByOrder.get(row.id) ?? 0;
+      const mapProof = await mapProofForOrder(
+        user,
+        row,
+        restaurants.get(row.restaurant_id),
+        prep,
+      );
+      return orderViewFromRow(user, row, itemsByOrder.get(row.id) ?? [], mapProof);
+    }),
+  );
 }
 
 export async function cancelOrder(user: UserProfile, orderId: string): Promise<OrderView> {

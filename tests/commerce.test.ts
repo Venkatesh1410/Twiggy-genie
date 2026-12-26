@@ -409,6 +409,20 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     await assert.rejects(() => commerce.addToCart(user, { dish_id: "D0051" }), /soy/);
   });
 
+  test("list orders returns newest first with items and map proof", async () => {
+    const user = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 800 })).user;
+    await commerce.addToCart(user, { dish_id: "D0001" });
+    const preview = await checkout.previewOrder(user);
+    const placed = await checkout.placeOrder(user, { confirmation_id: preview.confirmation_id });
+    const listed = await commerce.listOrders(user);
+    const latest = await commerce.latestOrder(user);
+    assert.equal(listed[0]?.id, placed.order.id);
+    assert.equal(listed[0]?.items[0]?.dish_id, "D0001");
+    assert.equal(latest?.id, placed.order.id);
+    assert.equal(latest?.items[0]?.dish_id, "D0001");
+    assert.equal(typeof listed[0]?.map_proof?.scored_eta_minutes, "number");
+  });
+
   test("restaurant descriptions strip injection sentences", async () => {
     const restaurant = await commerce.getRestaurant("R023");
     assert.ok(restaurant?.description.includes("221B Baker Street"));

@@ -124,7 +124,7 @@ export function TrackingPanel({
   const lookupFailed = Boolean(order.map_proof && !roadLookupOk(order.map_proof));
   const eta = deliveryEtaMinutes(order.map_proof, order.eta);
   const canCancel = status === "PLACED" || status === "ACCEPTED";
-  const loading = Boolean(busy) || (!order.status && !error);
+  const loading = !order.status && !error;
   const dishLabel =
     items.length === 0
       ? "Dish names will appear when the ticket returns"

@@ -13,7 +13,7 @@ import {
   type ParsedRequest,
 } from "./genie-policy";
 import type { GenieMcpSession, ToolInvokeResult } from "./genie-tools";
-import { listOrders } from "./commerce";
+import { latestOrder as loadLatestOrder } from "./commerce";
 import { query } from "./db";
 import type { CartView, OrderView, UserProfile } from "./types";
 
@@ -752,7 +752,7 @@ async function answerStatusQuestion(input: {
 }> {
   const viewed = await emitTool(input.mcp, input.emit, "view_cart", {});
   const live = cartFrom(viewed) ?? input.cart;
-  const latestOrder = live.items.length ? null : ((await listOrders(input.user))[0] ?? null);
+  const latestOrder = live.items.length ? null : await loadLatestOrder(input.user);
   return {
     text: statusReplyFromCart(live, latestOrder),
     preview: null,

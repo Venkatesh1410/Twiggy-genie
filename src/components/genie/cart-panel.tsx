@@ -444,7 +444,7 @@ export function CartPanel({
           className="inline-flex min-h-12 w-full items-center justify-center rounded-full px-4 text-base font-bold disabled:opacity-50"
           style={{ background: SAFFRON, color: CREAM }}
         >
-          {busy ? "Preparing preview…" : "Preview order"}
+          {busy && cart.items.length > 0 ? "Preparing preview…" : "Preview order"}
         </button>
       </div>
     </section>
