@@ -107,6 +107,7 @@ function systemPrompt(user: UserProfile): string {
     "Act only when diet, allergens, city, and at least one of cuisine, dish, price, spice, or ETA are known.",
     "When acting: search once, open at most 3 menus, add one safe dish, preview, then wait. Never place an order. You do not have a place_order tool.",
     "Keep earlier constraints across turns. A better option must stay spicy if the user asked for spicy, and must not be a dessert.",
+    "An ETA, tracking, cart, or when-will-it-arrive question must not search, add, remove, or replace cart items. If the cart has items, answer from the current cart and its map proof. If the cart is empty, say so and ask what to order.",
     "Replace the current dish instead of adding a second copy. Summaries stay to 2 or 3 short sentences.",
     "Reply with the dish, price, scored ETA, kitchen time, road distance, road minutes, expected delivery time, why it is safe, and: Reply yes to place.",
     "Keep scored eta_minutes separate from expected delivery. Expected delivery is kitchen time plus road minutes when the road lookup succeeds.",
@@ -171,6 +172,7 @@ export async function runLlmTurn(input: {
   mcp: GenieMcpSession;
   emit: (event: Record<string, unknown>) => void;
   allowCartTools: boolean;
+  statusOnly?: boolean;
 }): Promise<LlmTurnResult> {
   const models = configuredModels();
   let lastError: Error | null = null;
@@ -253,6 +255,21 @@ export async function runLlmTurn(input: {
               role: "tool",
               tool_call_id: call.id,
               content: "Ask a clarifying question first. Do not change the cart yet.",
+            });
+            continue;
+          }
+          if (
+            input.statusOnly &&
+            (name === "search_restaurants" ||
+              name === "get_menu" ||
+              name === "add_to_cart" ||
+              name === "preview_order" ||
+              name === "place_order")
+          ) {
+            messages.push({
+              role: "tool",
+              tool_call_id: call.id,
+              content: "This is a status question. Do not search or change the cart. Answer from view_cart.",
             });
             continue;
           }

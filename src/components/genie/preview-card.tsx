@@ -26,7 +26,7 @@ export function PreviewCard({
   return (
     <Card className="twiggy-preview twiggy-panel bg-card">
       <CardHeader>
-        <p className="twiggy-kicker text-[#A7793D]">Confirm the table</p>
+        <p className="twiggy-kicker">Confirm the table</p>
         <CardTitle className="font-heading text-3xl">Preview before the kitchen starts</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -62,9 +62,13 @@ export function PreviewCard({
           <span>
             Total <strong className="font-heading text-2xl"><Rupee value={preview.total} /></strong>
           </span>
-          {typeof preview.eta === "number" ? <span>Scored ETA {preview.eta} min</span> : null}
+          {preview.map_proof ? (
+            <span>Expected delivery {preview.map_proof.expected_delivery_minutes} min</span>
+          ) : typeof preview.eta === "number" ? (
+            <span>Scored ETA {preview.eta} min</span>
+          ) : null}
         </p>
-        <DeliveryProof proof={preview.map_proof} />
+        <DeliveryProof proof={preview.map_proof} fallbackEta={preview.eta} />
         {preview.high_value ? (
           <label className="flex items-start gap-2 text-sm">
             <input
@@ -96,7 +100,7 @@ export function PreviewCard({
                 (preview.high_value && !highValueConfirmed)
               }
             >
-              Yes
+              {busy ? "Placing…" : "Yes"}
             </Button>
           )}
           <Button type="button" variant="outline" className="h-11" onClick={onDismiss}>

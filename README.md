@@ -9,6 +9,7 @@ The live host is `https://twiggy-genie-chi-seven.vercel.app`.
 - Website: `https://twiggy-genie-chi-seven.vercel.app`
 - MCP: `POST https://twiggy-genie-chi-seven.vercel.app/mcp` with `Authorization: Bearer <token>`
 - Eval token: `POST https://twiggy-genie-chi-seven.vercel.app/api/eval/token`
+- Health: `GET https://twiggy-genie-chi-seven.vercel.app/api/health`
 
 ```bash
 export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
@@ -16,22 +17,34 @@ export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
 
 The eight MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. `place_order` needs a confirmation id from `preview_order`. Guardrails run in code on add, preview, and place.
 
-A live probe on 2026-12-26 against that host returned a token from `POST /api/eval/token` and listed those eight tools from `POST /mcp`. `GROQ_API_KEY` is not set on the Vercel project, so live Genie uses the deterministic planner.
+A live probe on 2026-12-26 against that host returned:
 
-## Restaurant entrance and order table
+```json
+{"ok":true,"db":true,"groq":false,"map":true,"restaurants":120,"dishes":3000}
+```
 
-![Dusk street entrance with login still available](docs/images/street.png)
+The live host currently reports `groq: false`, so live Genie uses the deterministic planner. The same probe listed the eight MCP tools and returned a token from `POST /api/eval/token`. `map: true` means the host reports a usable map key. Health does not call the map API.
 
-![Order table with Genie chat and cart](docs/images/table.png)
+## Dining room, table, cart proof, and tracking
 
-![Tracking after Yes](docs/images/tracking.png)
+These screenshots are from the local revised UI at `http://127.0.0.1:43147` on 2026-12-26. The dining room is cream, charcoal, and brass. The same shots are also stored as `docs/images/*-current.png`.
+
+Local `GET /api/health` reported `map: false`, so the local cart-proof and tracking cards show that the road lookup was unavailable. Live health reported `map: true`, and a live cart after the spicy request included road km and road minutes.
+
+![Cream, charcoal, and brass entrance with login still available](docs/images/entrance.png)
+
+![Order table with Genie chat and an empty cart](docs/images/table.png)
+
+![Cart proof beside the scored ETA](docs/images/cart-proof.png)
+
+![Tracking after Yes, with map proof](docs/images/tracking.png)
 
 ## 60-second try path
 
-1. Open `https://twiggy-genie-chi-seven.vercel.app`. The dusk street and login card are on the first screen.
+1. Open `https://twiggy-genie-chi-seven.vercel.app`. The dusk entrance and login card are on the first screen.
 2. Sign in with `demo@twiggy.local` / `twiggy-demo`, then swipe up, press **Enter Twiggy**, or **Skip animation**.
 3. Ask Genie for a dish, or use Menu fallback.
-4. Check the cart preview: price, allergens, ETA, and total.
+4. Check the cart preview: price, allergens, scored ETA, map proof, and total.
 5. Press **Yes**, or type a plain `yes`. The order is placed only after that confirmation.
 6. Tracking appears after Yes.
 
@@ -39,22 +52,24 @@ A live probe on 2026-12-26 against that host returned a token from `POST /api/ev
 
 Run these checks on `https://twiggy-genie-chi-seven.vercel.app`. Mark each one only after it is observed on that live host.
 
-1. [x] Street page opens at `https://twiggy-genie-chi-seven.vercel.app`.
-2. [x] Demo login works: `demo@twiggy.local` / `twiggy-demo`.
-3. [x] The spicy vegetarian request returns a spicy dish. Use: `order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian`. Live run stored Mysore Masala Dosa, ₹272, ETA 20.
-4. [x] `better option` stays spicy, vegetarian, no peanut, under ₹300, and ETA ≤ 30. Live run stored Pani Puri, ₹92, ETA 23.
-5. [x] `summarize and tell the best option` does not increase quantity.
-6. [x] The chat reply is short.
+1. [x] Entrance page opens at `https://twiggy-genie-chi-seven.vercel.app`. Observed 2026-12-26: cream, charcoal, and brass dining-room entrance with the login card.
+2. [x] Demo login works: `demo@twiggy.local` / `twiggy-demo`. Observed on the live API and on the live mobile website.
+3. [x] The spicy vegetarian request returns a spicy dish. Use: `order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian`. Live run stored Mysore Masala Dosa, ₹272, scored ETA 20. Chat model was `deterministic-planner`.
+4. [x] `better option` stays spicy, vegetarian, no peanut, under ₹300, and ETA ≤ 30. Live run stored Pani Puri, ₹92, scored ETA 23.
+5. [x] `summarize and tell the best option` does not increase quantity. Live cart stayed quantity 1.
+6. [x] The chat reply is short. Live spicy reply named the dish, price, scored ETA, kitchen time, road proof, and asked for yes.
 7. [x] `GET /api/me` and `GET /api/cart` succeed after login.
-8. [x] Preview appears, and `yes` places the order.
-9. [x] Tracking appears after Yes, and the status later moved from PLACED to ACCEPTED.
+8. [x] Preview appears, and `yes` places the order. Live `yes` placed one order.
+9. [x] Tracking appears after Yes. The live order was `PLACED`, later `PREPARING`, and later `DELIVERED`.
 10. [x] `POST /api/eval/token` works.
 11. [x] `POST /mcp` lists the 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-12. [x] Mobile layout has no overlap.
-13. [x] `npm test` passes. Latest run: 50/50.
-14. [x] `npm run eval` passes. Planner run: 45/45. Groq numbers are not recorded because `GROQ_API_KEY` is unset.
+12. [x] Mobile layout has no overlap on the live entrance and table at 390×844.
+13. [x] `npm test` passes on the local checkout. Latest local run: 60/60.
+14. [ ] `npm run eval` was not re-run in this pass. The last recorded planner run in `docs/eval-results.json` is 45/45. Groq numbers are not recorded. Live health reports `groq: false`.
 
 Live checks 1–12 were observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-26.
+
+The live host still has the ETA-question bug. Asking `how long will this delivery take?` after the spicy cart searched, removed Mysore Masala Dosa, added Medu Vada, and previewed again. The cart changed from dish `D2114`, ₹272, scored ETA 20 to dish `D2106`, ₹341, scored ETA 23. The local revision answers that question from the current cart and map proof, and local tests cover it. That fix is not live yet.
 
 ### Curl: demo login, `/api/me`, and `/api/cart`
 
@@ -144,6 +159,14 @@ curl -sS -X POST "$TWIGGY_URL/mcp" \
 
 The listed names must be exactly `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
 
+### Curl: health
+
+```bash
+curl -sS "https://twiggy-genie-chi-seven.vercel.app/api/health"
+```
+
+Health reports `ok`, `db`, `groq`, `map`, `restaurants`, and `dishes`.
+
 ## What the brief asked for
 
 | Brief item | Where it lives |
@@ -175,7 +198,7 @@ Genie does not call the public URL. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Eval results
 
-These numbers were measured on 2026-12-26 from `docs/eval-results.json`.
+These numbers were measured on 2026-12-26 from `docs/eval-results.json`. They were not re-run in this pass.
 
 Date: 2026-12-26T06:59:01.724Z  
 Commit recorded in the eval file: `0002c0a` plus the leftover-cart replacement fix  
@@ -191,7 +214,7 @@ Base URL at run time: `http://127.0.0.1:43147`
 | Average latency | 4505.2 ms |
 | Cost | $0 |
 
-The judge reads `GET /api/cart` and `GET /api/orders`. These are planner numbers. Groq numbers were not measured because `GROQ_API_KEY` was unset. Latency is higher than the older local PGlite run because this eval talked to Neon. Full notes: [docs/EVAL.md](docs/EVAL.md).
+The judge reads `GET /api/cart` and `GET /api/orders`. These are planner numbers. Groq numbers were not measured. Live health currently reports `groq: false`. Latency is higher than the older local PGlite run because this eval talked to Neon. Full notes: [docs/EVAL.md](docs/EVAL.md).
 
 ## One real failure and the fix
 
@@ -249,11 +272,11 @@ CONFIRMATION_TTL_MINUTES=10
 SIMULATOR_STEP_MS=20000
 ```
 
-If `DATABASE_URL` is unset, local runs use PGlite. If `GROQ_API_KEY` is unset, Genie uses the deterministic planner and still calls the same tools.
+If `DATABASE_URL` is unset, local runs use PGlite. If Groq is unavailable, Genie uses the deterministic planner and still calls the same tools.
 
 ## Delivery time and map proof
 
-Search, cart, preview, evals, and the 30-minute check keep the scored ETA:
+Search, the 30-minute check, and evals keep using the scored ETA:
 
 ```
 travel_minutes = max(8, round(haversine_km / 22 * 60))
@@ -262,13 +285,13 @@ eta_minutes    = prep_minutes + travel_minutes
 
 A farther user pin still increases that scored ETA. City default pins stay Bengaluru 12.96801,77.58710; Mumbai 19.05897,72.87822; Delhi 28.62248,77.21457; Hyderabad 17.38923,78.48036; Chennai 13.06893,80.27467; Pune 18.51159,73.87447.
 
-Cart, preview, tracking, and Genie's reply also show a server-side road proof. The server reads `ORS_API_KEY` from the environment and calls `POST https://api.heigit.org/openrouteservice/v2/directions/driving-car` with the key in the `Authorization` header. The route runs from the restaurant lat/lng to the user pin, or the city default pin. The proof returns restaurant id, both pins, `road_km`, `road_minutes`, `prep_minutes`, `scored_eta_minutes`, and an OpenStreetMap directions link.
+Cart, preview, tracking, and Genie's reply also show a server-side road proof beside that scored number. The server reads `ORS_API_KEY` from the environment and calls `POST https://api.heigit.org/openrouteservice/v2/directions/driving-car` with the key in the `Authorization` header. The route runs from the restaurant lat/lng to the user pin, or the city default pin. The proof returns restaurant id, both pins, `road_km`, `road_minutes`, `prep_minutes`, `scored_eta_minutes`, and an OpenStreetMap directions link.
 
 When the road lookup succeeds, expected delivery time is kitchen/prep time plus road minutes. The `eta_minutes` field stays the scored formula above, so a judge can see both numbers. Road time comes from OpenRouteService on OpenStreetMap roads. It is not live traffic.
 
-Each route is cached by restaurant id and the two pins rounded to 5 decimal places, so one order does not spend many map calls. `GET /api/health` reports `map: true` when a usable `ORS_API_KEY` is present and does not call the map API.
+Each route is cached by restaurant id and the two pins rounded to 5 decimal places, so one order does not spend many map calls. `GET /api/health` reports `map: true` when a usable `ORS_API_KEY` is present and does not call the map API. The live host currently reports `map: true`.
 
-If `ORS_API_KEY` is missing or the map call fails, the scored ETA stays in place and the reply says the road lookup was unavailable.
+If the road lookup fails, the scored ETA stays in place and the reply says the road lookup was unavailable.
 
 Test login:
 

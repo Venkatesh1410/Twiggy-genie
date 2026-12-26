@@ -22,6 +22,7 @@ export type ParsedRequest = {
   wantsBetter: boolean;
   wantsSummary: boolean;
   wantsBest: boolean;
+  wantsStatus: boolean;
 };
 
 export type SavedConstraints = {
@@ -79,6 +80,33 @@ export function isPlainYes(text: string): boolean {
 export function isYesBut(text: string): boolean {
   const value = normalizeMessage(text).toLowerCase();
   return /^yes\b/.test(value) && /\bbut\b/.test(value);
+}
+
+export function isStatusQuestion(text: string): boolean {
+  const normalized = normalizeMessage(text).toLowerCase();
+  if (!normalized) return false;
+  // A new order that also names a delivery window is not a status question.
+  if (
+    /\b(order|want|get me|find me|add)\b/.test(normalized) &&
+    /\b(spicy|vegetarian|under|below|arrives? in|in \d+\s*(?:min|mins|minutes))\b/.test(normalized)
+  ) {
+    return false;
+  }
+  return (
+    /\bhow long\b/.test(normalized) ||
+    /\bhow soon\b/.test(normalized) ||
+    /\bwhen will (it|this|that|the order|my order|the delivery|delivery|this delivery)\b/.test(normalized) ||
+    /\bwhen (does|will) (it|this|the order|my order|the delivery) (arrive|come|get here|be here)\b/.test(
+      normalized,
+    ) ||
+    /\b(what('?s| is) the )?(eta|delivery time)\b/.test(normalized) ||
+    /\btrack(ing)?\b/.test(normalized) ||
+    /\bwhere is my (order|food|delivery)\b/.test(normalized) ||
+    /\border status\b/.test(normalized) ||
+    /\b(what('?s| is) in (my |the )?cart|view (my |the )?cart|show (me )?(my |the )?cart|cart status)\b/.test(
+      normalized,
+    )
+  );
 }
 
 export function parseRequest(text: string, user: UserProfile): ParsedRequest {
@@ -168,6 +196,7 @@ export function parseRequest(text: string, user: UserProfile): ParsedRequest {
     wantsBetter: /\b(better option|another option|different option|something else)\b/i.test(normalized),
     wantsSummary: /\bsummar/i.test(normalized),
     wantsBest: /\bbest option\b/i.test(normalized) || /\bthe best\b/i.test(normalized),
+    wantsStatus: isStatusQuestion(normalized),
   };
 }
 
@@ -226,6 +255,7 @@ export function cityKnown(user: UserProfile): boolean {
 export function hasActSignal(parsed: ParsedRequest): boolean {
   if (parsed.vagueNice) return false;
   if (parsed.makeItTwo) return false;
+  if (parsed.wantsStatus) return false;
   if (parsed.restaurantQuery && parsed.mentionsRecommend && !parsed.dish && !parsed.cuisine) {
     return false;
   }
@@ -254,6 +284,9 @@ export function shouldAskClarifyingQuestion(
       ask: true,
       question: "Your cart is empty, so I cannot make anything two yet. Which dish should I add?",
     };
+  }
+  if (parsed.wantsStatus) {
+    return { ask: false };
   }
   if (parsed.vagueNice || /^something nice\b/i.test(parsed.normalized) || /^(hi|hello|hey|namaste)\b/i.test(parsed.normalized)) {
     return {

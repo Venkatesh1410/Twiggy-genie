@@ -22,30 +22,34 @@ export function TrackingPanel({
   return (
     <Card className="twiggy-panel">
       <CardHeader>
-        <p className="twiggy-kicker text-[#A7793D]">Kitchen</p>
+        <p className="twiggy-kicker">Kitchen</p>
         <CardTitle className="font-heading text-3xl">Order on the way</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-3 text-sm">
         {error ? (
           <div className="twiggy-alert grid gap-2 px-3 py-2" role="alert">
-            <p>{error}</p>
+            <p>{error} Retry to refresh this order.</p>
             <Button type="button" variant="outline" className="h-10" onClick={onRefresh}>
               Retry
             </Button>
           </div>
         ) : null}
         <p className="twiggy-status" role="status">
-          Status: {order.status ?? "checking kitchen…"}
+          Status: {order.status ?? "Checking the kitchen…"}
         </p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm">
           Order <span className="font-mono">{order.id}</span>
-          {typeof order.eta === "number" ? ` · Scored ETA ${order.eta} min` : ""}
+          {order.map_proof
+            ? ` · Expected delivery ${order.map_proof.expected_delivery_minutes} min`
+            : typeof order.eta === "number"
+              ? ` · Scored ETA ${order.eta} min`
+              : ""}
           {typeof order.total === "number" ? " · " : ""}
           {typeof order.total === "number" ? <Rupee value={order.total} /> : null}
           {order.restaurant_name ? ` · ${order.restaurant_name}` : ""}
         </p>
-        <DeliveryProof proof={order.map_proof} />
-        <p className="text-xs text-muted-foreground">Tracking updates on its own every few seconds.</p>
+        <DeliveryProof proof={order.map_proof} fallbackEta={order.eta} />
+        <p className="text-sm">Tracking updates on its own every few seconds.</p>
         <div className="flex flex-wrap gap-2 pt-1">
           <Button type="button" variant="outline" className="h-10" onClick={onRefresh} disabled={busy}>
             Refresh tracking

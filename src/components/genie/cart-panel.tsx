@@ -10,6 +10,7 @@ export function CartPanel({
   cart,
   error,
   stale,
+  loading,
   busy,
   onRefresh,
   onQuantity,
@@ -19,6 +20,7 @@ export function CartPanel({
   cart: CartState;
   error?: string | null;
   stale?: boolean;
+  loading?: boolean;
   busy?: boolean;
   onRefresh: () => void;
   onQuantity: (item: CartItem, quantity: number) => void;
@@ -33,7 +35,7 @@ export function CartPanel({
     <Card className={`twiggy-panel ${stale ? "twiggy-stale-cart" : ""}`}>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <div>
-          <p className="twiggy-kicker text-[#A7793D]">Tonight</p>
+          <p className="twiggy-kicker">Tonight</p>
           <CardTitle className="font-heading text-3xl">Cart on the table</CardTitle>
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={onRefresh}>
@@ -54,9 +56,13 @@ export function CartPanel({
             Stale cart. These items are hidden until Retry succeeds.
           </p>
         ) : null}
-        {stale ? null : cart.items.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            The cart is empty. Ask Genie or add a dish from the menu.
+        {loading && !stale && cart.items.length === 0 && !error ? (
+          <p className="text-sm" role="status">
+            Loading the cart on the table…
+          </p>
+        ) : stale ? null : cart.items.length === 0 ? (
+          <p className="text-sm">
+            The cart is empty. Ask Genie for dinner, or add a dish from the menu fallback. Preview stays closed until a dish is on the table.
           </p>
         ) : (
           <ul className="grid gap-4">
@@ -123,17 +129,28 @@ export function CartPanel({
           </strong>
         </div>
         {stale ? (
-          <p className="text-sm text-muted-foreground">ETA hidden while the cart is stale.</p>
-        ) : cart.map_proof ? (
-          <DeliveryProof proof={cart.map_proof} />
-        ) : typeof cart.eta === "number" ? (
-          <p className="text-sm">Scored ETA {cart.eta} min</p>
+          <p className="text-sm">ETA and map proof stay hidden while the cart is stale. Retry to load them again.</p>
+        ) : loading && cart.items.length === 0 ? (
+          <p className="text-sm" role="status">
+            ETA and map proof load with the cart.
+          </p>
+        ) : cart.items.length === 0 ? (
+          <p className="text-sm">ETA and map proof appear after a dish is added.</p>
         ) : (
-          <p className="text-sm text-muted-foreground">ETA appears after preview.</p>
+          <p className="text-sm">
+            {cart.map_proof
+              ? `ETA ${cart.map_proof.expected_delivery_minutes} min`
+              : typeof cart.eta === "number"
+                ? `Scored ETA ${cart.eta} min`
+                : "ETA is still being scored for this cart."}
+          </p>
         )}
-        <Button type="button" className="h-11" onClick={onPreview} disabled={busy || stale || cart.items.length === 0}>
-          Preview order
+        <Button type="button" className="h-11" onClick={onPreview} disabled={busy || stale || loading || cart.items.length === 0}>
+          {busy ? "Preparing preview…" : "Preview order"}
         </Button>
+        {stale || cart.items.length === 0 ? null : (
+          <DeliveryProof proof={cart.map_proof} fallbackEta={cart.eta} />
+        )}
       </CardContent>
     </Card>
   );

@@ -4,9 +4,9 @@ export function VegMark({ vegType }: { vegType?: string }) {
   const veg = vegType === "veg";
   const egg = vegType === "egg";
   const label = veg ? "Veg" : egg ? "Egg" : vegType === "nonveg" ? "Non-veg" : "Diet n/a";
-  const color = veg ? "#A7793D" : egg ? "#D0AD74" : "#191815";
+  const color = veg ? "#A7793D" : egg ? "#A7793D" : "#191815";
   return (
-    <span className="inline-flex items-center gap-1 text-xs font-medium">
+    <span className="inline-flex items-center gap-1 text-xs font-medium text-foreground">
       <span
         aria-hidden="true"
         className="inline-block size-2.5 rounded-[1px] border"

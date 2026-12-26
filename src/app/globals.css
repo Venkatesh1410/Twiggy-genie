@@ -64,7 +64,7 @@
   --popover: #f7f3ea;
   --popover-foreground: #191815;
   --primary: #a7793d;
-  --primary-foreground: #f7f3ea;
+  --primary-foreground: #191815;
   --secondary: #eee9df;
   --secondary-foreground: #191815;
   --muted: #eee9df;
@@ -84,7 +84,7 @@
   --sidebar: #f7f3ea;
   --sidebar-foreground: #191815;
   --sidebar-primary: #a7793d;
-  --sidebar-primary-foreground: #f7f3ea;
+  --sidebar-primary-foreground: #191815;
   --sidebar-accent: #eee9df;
   --sidebar-accent-foreground: #191815;
   --sidebar-border: color-mix(in srgb, #191815 14%, #eee9df);
@@ -118,7 +118,7 @@
   --secondary: #26231e;
   --secondary-foreground: #f7f3ea;
   --muted: #26231e;
-  --muted-foreground: #d0ad74;
+  --muted-foreground: #f7f3ea;
   --accent: #26231e;
   --accent-foreground: #f7f3ea;
   --destructive: #d0ad74;
@@ -155,7 +155,7 @@
   --secondary: #26231e;
   --secondary-foreground: #f7f3ea;
   --muted: #26231e;
-  --muted-foreground: #d0ad74;
+  --muted-foreground: #f7f3ea;
   --accent: #26231e;
   --accent-foreground: #f7f3ea;
   --destructive: #d0ad74;
@@ -748,10 +748,18 @@
   font-size: 0.68rem;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--brass);
+  color: var(--soft-ink);
 }
 
-.twiggy-shell[data-scene="street"] .twiggy-kicker {
+.twiggy-shell[data-scene="street"] .twiggy-header .twiggy-kicker {
+  color: var(--light-brass);
+}
+
+.twiggy-shell[data-scene="street"] .twiggy-street-copy .twiggy-kicker {
+  color: var(--light-brass);
+}
+
+[data-mood="night"] .twiggy-kicker {
   color: var(--light-brass);
 }
 
@@ -840,7 +848,8 @@
 .twiggy-fallback-note {
   position: absolute;
   bottom: 0.85rem;
-  left: 0.85rem;
+  right: 0.85rem;
+  left: auto;
   z-index: 10;
   max-width: min(22rem, calc(100% - 1.7rem));
   border: 1px solid rgb(208 173 116 / 35%);
@@ -882,6 +891,81 @@
 [data-mood="night"] .twiggy-bubble-genie,
 [data-mood="night"] .twiggy-status {
   background: #26231e;
+  color: #f7f3ea;
+}
+
+.twiggy-map-proof {
+  display: grid;
+  gap: 0.65rem;
+  border: 1px solid color-mix(in srgb, var(--brass) 42%, var(--border));
+  background: color-mix(in srgb, var(--paper) 62%, var(--cream));
+  padding: 0.85rem 0.95rem;
+  color: var(--ink);
+}
+
+.twiggy-map-proof-kicker {
+  font-size: 0.68rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--soft-ink);
+}
+
+.twiggy-map-proof-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.55rem 0.85rem;
+}
+
+.twiggy-map-proof dt {
+  font-size: 0.68rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--soft-ink);
+}
+
+.twiggy-map-proof dd {
+  margin: 0.12rem 0 0;
+  font-size: 0.92rem;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.twiggy-map-proof-link {
+  color: var(--ink);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+.twiggy-map-proof-link:hover {
+  color: var(--soft-ink);
+}
+
+[data-slot="button"]:disabled {
+  opacity: 1;
+}
+
+[data-slot="button"]:disabled.bg-primary,
+[data-slot="button"]:disabled[class*="bg-primary"] {
+  background: var(--paper);
+  color: var(--ink);
+  border-color: color-mix(in srgb, var(--brass) 35%, var(--border));
+}
+
+[data-mood="night"] .twiggy-map-proof {
+  background: #191815;
+  color: #f7f3ea;
+  border-color: color-mix(in srgb, #d0ad74 42%, #26231e);
+}
+
+[data-mood="night"] .twiggy-map-proof-kicker,
+[data-mood="night"] .twiggy-map-proof dt {
+  color: #d0ad74;
+}
+
+[data-mood="night"] .twiggy-map-proof dd,
+[data-mood="night"] .twiggy-map-proof-link,
+[data-mood="night"] .twiggy-map-proof p {
   color: #f7f3ea;
 }
 
@@ -930,14 +1014,40 @@
   }
 
   .twiggy-table-main {
-    padding-bottom: 6rem;
+    padding-bottom: 7.5rem;
   }
 
   .twiggy-street-main {
     min-height: auto;
     justify-content: flex-start;
-    padding-top: 30vh;
+    padding-top: 18vh;
     padding-bottom: 1.25rem;
+  }
+
+  .twiggy-map-proof-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .twiggy-fallback-note {
+    top: auto;
+    bottom: 0.75rem;
+    left: 0.7rem;
+    right: 0.7rem;
+    max-width: none;
+  }
+
+  .twiggy-shell[data-scene="street"] .twiggy-fallback-note {
+    top: 11.2rem;
+    bottom: auto;
+  }
+
+  .twiggy-shell[data-scene="table"] .twiggy-fallback-note {
+    bottom: 5.35rem;
+  }
+
+  .twiggy-yes {
+    min-width: 0;
+    width: 100%;
   }
 
   .twiggy-auth {

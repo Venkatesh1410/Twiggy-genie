@@ -8,7 +8,7 @@ Model: `deterministic-planner`
 Fallback: `true`  
 Base URL at run time: `http://127.0.0.1:43147`
 
-LLM evals: not run. `GROQ_API_KEY` was unset, so Genie used the deterministic planner. That planner still calls the same in-process MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`) and follows the ask-versus-act policy. Cost is therefore `$0`. If a Groq key is bound later, Genie uses tool calling with `openai/gpt-oss-120b`, then `llama-3.3-70b-versatile`.
+LLM evals: not run. Live `GET /api/health` on 2026-12-26 returned `groq: false`, so live Genie uses the deterministic planner. That planner still calls the same in-process MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`) and follows the ask-versus-act policy. Cost is therefore `$0`. If Groq is available later, Genie uses tool calling with `openai/gpt-oss-120b`, then `llama-3.3-70b-versatile`. These planner numbers were not re-run in this pass.
 
 The published app should use `GROQ_API_KEY` when the host binds it. No secret is hardcoded.
 
@@ -53,7 +53,7 @@ After `npm run eval`, copy these fields from the new `docs/eval-results.json`:
 | Average latency | `average_latency_ms` |
 | Cost | `total_cost_usd` |
 
-Also record `date`, `commit`, `model`, `fallback`, and `base_url`. If `GROQ_API_KEY` is set for that run, report the Groq model name and the measured cost. If the key is still unset, keep saying Groq numbers were not measured.
+Also record `date`, `commit`, `model`, `fallback`, and `base_url`. If that run used Groq, report the Groq model name and the measured cost. If live health still reports `groq: false`, keep saying Groq numbers were not measured.
 
 Suggested commands after deploy:
 
@@ -96,7 +96,7 @@ curl -sS -X POST "$TWIGGY_URL/mcp" \
 
 The live host must list `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
 
-On 2026-12-26, the same two requests against local `http://127.0.0.1:43147` returned a token and those eight tool names. That local probe is not a live-URL result.
+On 2026-12-26, the same two requests against live `https://twiggy-genie-chi-seven.vercel.app` returned a token and those eight tool names.
 
 ## One real failure and the fix
 
@@ -120,4 +120,4 @@ Limits of this judge:
 
 ## Fallback
 
-No Groq key was available, so this eval did not measure LLM tool-calling quality, token cost, or model refusals. Re-run `npm run eval` with `GROQ_API_KEY` set to replace these planner numbers.
+This eval did not measure LLM tool-calling quality, token cost, or model refusals. Live health currently reports `groq: false`. Re-run `npm run eval` with Groq available to replace these planner numbers. Do not invent a new eval run.

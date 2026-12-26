@@ -48,6 +48,7 @@ export function TwiggyApp() {
   const [mood, setMood] = useState<Mood>("default");
   const [cart, setCart] = useState<CartState>({ items: [] });
   const [cartError, setCartError] = useState<string | null>(null);
+  const [cartLoading, setCartLoading] = useState(false);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [highValueConfirmed, setHighValueConfirmed] = useState(false);
@@ -65,6 +66,7 @@ export function TwiggyApp() {
 
   const refreshCart = useCallback(async () => {
     if (!getStoredToken()) return;
+    setCartLoading(true);
     try {
       const body = await api("/api/cart");
       setCart(normalizeCart(body));
@@ -73,6 +75,8 @@ export function TwiggyApp() {
     } catch (err) {
       setCartError(formatApiError(err, "GET /api/cart"));
       setCartStale(true);
+    } finally {
+      setCartLoading(false);
     }
   }, []);
 
@@ -302,6 +306,7 @@ export function TwiggyApp() {
       cart={cart}
       error={cartError}
       stale={cartStale}
+      loading={cartLoading || (signedIn && !sessionReady)}
       busy={busy}
       onRefresh={() => void refreshCart()}
       onQuantity={(item, quantity) => void changeQuantity(item, quantity)}
@@ -312,7 +317,9 @@ export function TwiggyApp() {
 
   const sessionBanner = sessionError ? (
     <div className="twiggy-alert grid gap-2 px-3 py-2 text-sm" role="alert">
-      <p>{sessionError} Retry to load the session again.</p>
+      <p>
+        The table session could not be loaded. {sessionError} Retry, or log in again if this guest card expired.
+      </p>
       <Button
         type="button"
         variant="secondary"
@@ -377,7 +384,7 @@ export function TwiggyApp() {
                 <Button
                   type="button"
                   variant="outline"
-                  className={`h-10 px-4 max-md:flex-1 ${scene === "street" ? "border-[#D0AD74]/50 bg-[#191815]/40 text-[#F7F3EA] hover:bg-[#26231E] hover:text-[#F7F3EA]" : ""}`}
+                  className={`h-10 px-4 max-md:flex-1 ${scene === "street" ? "border-[#D0AD74]/50 bg-[#191815] text-[#F7F3EA] hover:bg-[#26231E] hover:text-[#F7F3EA]" : ""}`}
                   onClick={() => enterRoom(true)}
                 >
                   Skip animation
@@ -474,7 +481,7 @@ export function TwiggyApp() {
           <div className="grid min-w-0 gap-4">
             {sessionBanner}
             {!sessionReady ? (
-              <p className="twiggy-panel px-4 py-3 text-sm text-muted-foreground">
+              <p className="twiggy-panel px-4 py-3 text-sm" role="status">
                 Loading your table session…
               </p>
             ) : null}
@@ -483,7 +490,7 @@ export function TwiggyApp() {
             ) : null}
             {previewError ? (
               <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
-                {previewError}
+                {previewError} The kitchen has not started. Preview again when the cart looks right.
               </p>
             ) : null}
             {preview ? (

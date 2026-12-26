@@ -100,7 +100,7 @@ export function MenuBrowser({
   return (
     <Card className="twiggy-panel">
       <CardHeader>
-        <p className="twiggy-kicker text-[#A7793D]">Fallback</p>
+        <p className="twiggy-kicker">Fallback</p>
         <CardTitle className="font-heading text-3xl">Order from the menu</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
@@ -155,6 +155,11 @@ export function MenuBrowser({
         <Button type="button" className="h-11" onClick={() => void search()} disabled={disabled || busy}>
           Find restaurants
         </Button>
+        {busy && restaurants.length === 0 && !selected && !error ? (
+          <p className="text-sm" role="status">
+            Looking through open kitchens…
+          </p>
+        ) : null}
         {selected ? (
           <div className="grid gap-2">
             <div className="flex items-center justify-between gap-2">
@@ -208,6 +213,11 @@ export function MenuBrowser({
           </div>
         ) : (
           <ul className="grid max-h-72 gap-2 overflow-y-auto">
+            {!busy && restaurants.length === 0 && !error ? (
+              <li className="text-sm">
+                No kitchens listed yet. Search by dish, cuisine, or price to load the menu fallback.
+              </li>
+            ) : null}
             {restaurants.map((restaurant) => (
               <li key={restaurant.id}>
                 <button

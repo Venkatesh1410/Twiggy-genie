@@ -2,13 +2,15 @@ import { dishAllowed } from "./guardrails";
 import {
   dishNameMatches,
   HIGH_VALUE_LIMIT,
+  isStatusQuestion,
   parseRequest,
   shouldAskClarifyingQuestion,
   type ParsedRequest,
 } from "./genie-policy";
 import type { GenieMcpSession, ToolInvokeResult } from "./genie-tools";
 import { asMapProof, formatDeliveryProof } from "./map-proof-types";
-import type { CartView, UserProfile } from "./types";
+import { listOrders } from "./commerce";
+import type { CartView, OrderView, UserProfile } from "./types";
 
 export type PlannerEmit = (event: Record<string, unknown>) => void;
 
@@ -308,6 +310,10 @@ export async function runDeterministicPlanner(input: {
   const { user, message, mcp, emit, cart } = input;
   const parsed = input.parsed ?? parseRequest(message, user);
 
+  if (parsed.wantsStatus || isStatusQuestion(message)) {
+    return answerStatusQuestion({ mcp, emit, cart, user });
+  }
+
   if (parsed.makeItTwo && cart.items.length > 0) {
     const item = cart.items[0];
     if (item.quantity !== 2) {
@@ -522,7 +528,8 @@ async function handleFollowUp(input: {
     };
   }
 
-  if (parsed.wantsBest && current && current.dish_id === choice.dish_id && current.quantity === 1) {
+  const quantity = current?.quantity ?? 1;
+  if (parsed.wantsBest && current && current.dish_id === choice.dish_id) {
     const previewed = await previewAndWait(mcp, emit, false);
     return {
       text: summaryReply(choice, user, previewed.preview),
@@ -535,7 +542,7 @@ async function handleFollowUp(input: {
   for (const item of cart.items) {
     await emitTool(mcp, emit, "remove_from_cart", { dish_id: item.dish_id });
   }
-  const added = await emitTool(mcp, emit, "add_to_cart", { dish_id: choice.dish_id, quantity: 1 });
+  const added = await emitTool(mcp, emit, "add_to_cart", { dish_id: choice.dish_id, quantity });
   if (added.isError) {
     return {
       text: `I could not switch to ${choice.name}: ${added.text}`,
@@ -548,7 +555,7 @@ async function handleFollowUp(input: {
   return {
     text: parsed.wantsSummary || parsed.wantsBest
       ? summaryReply(choice, user, previewed.preview)
-      : shortRecommendation(choice, 1, user, previewed.preview),
+      : shortRecommendation(choice, quantity, user, previewed.preview),
     preview: previewed.preview,
     confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
     awaiting: previewed.awaiting,
@@ -570,4 +577,43 @@ function summaryReply(
   return `Best option: ${choice.name} from ${choice.restaurant_name}. ₹${choice.price}, scored ETA ${choice.eta_minutes ?? "?"} min, ${safe}. ${proofClause(preview, choice.eta_minutes)} Reply yes to place.`;
 }
 
-export { previewAndWait, emitTool };
+export function statusReplyFromCart(cart: CartView, latestOrder?: OrderView | null): string {
+  if (!cart.items.length) {
+    if (latestOrder) {
+      const proof = formatDeliveryProof(asMapProof(latestOrder.map_proof));
+      const fallback = proof || `Scored ETA ${latestOrder.eta_minutes} min.`;
+      return `Order ${latestOrder.id} is ${latestOrder.status}. ${fallback}`.replace(/\s+/g, " ").trim();
+    }
+    return "The cart is empty. What should I order?";
+  }
+  const items = cart.items.map((item) => `${item.quantity}× ${item.name}`).join(", ");
+  const proof = formatDeliveryProof(asMapProof(cart.map_proof));
+  const fallback = proof || `Scored ETA ${cart.eta_minutes ?? "?"} min.`;
+  return `${items} from ${cart.restaurant_name ?? "the restaurant"}, ₹${cart.total}. ${fallback}`
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function answerStatusQuestion(input: {
+  mcp: GenieMcpSession;
+  emit: PlannerEmit;
+  cart: CartView;
+  user: UserProfile;
+}): Promise<{
+  text: string;
+  preview: Record<string, unknown> | null;
+  confirmation_id: string | null;
+  awaiting: "yes" | "high_value" | null;
+}> {
+  const viewed = await emitTool(input.mcp, input.emit, "view_cart", {});
+  const live = cartFrom(viewed) ?? input.cart;
+  const latestOrder = live.items.length ? null : ((await listOrders(input.user))[0] ?? null);
+  return {
+    text: statusReplyFromCart(live, latestOrder),
+    preview: null,
+    confirmation_id: null,
+    awaiting: null,
+  };
+}
+
+export { previewAndWait, emitTool, answerStatusQuestion };

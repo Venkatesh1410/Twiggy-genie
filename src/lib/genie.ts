@@ -5,13 +5,14 @@ import {
   constraintsFrom,
   hasFreshConstraints,
   isPlainYes,
+  isStatusQuestion,
   isYesBut,
   mergeConstraints,
   parseRequest,
   shouldAskClarifyingQuestion,
 } from "./genie-policy";
 import { estimateGroqCostUsd, llmEnabled, runLlmTurn, type LlmUsage } from "./genie-llm";
-import { emitTool, previewAndWait, runDeterministicPlanner } from "./genie-planner";
+import { answerStatusQuestion, emitTool, previewAndWait, runDeterministicPlanner } from "./genie-planner";
 import { asMapProof, formatDeliveryProof } from "./map-proof-types";
 import { loadGenieSession, saveGenieSession, type GenieSession } from "./genie-session";
 import { GenieMcpSession } from "./genie-tools";
@@ -95,6 +96,10 @@ export async function runGenieTurn(input: {
       session.confirmation_id = (previewed.preview.confirmation_id as string | null) ?? null;
       session.awaiting = previewed.awaiting;
       session.high_value_asked = true;
+    } else if (isStatusQuestion(input.message)) {
+      const answered = await answerStatusQuestion({ mcp, emit: countingEmit, cart, user: input.user });
+      text = answered.text;
+      // Status questions must not search, replace the cart, or drop a pending yes.
     } else if (isYesBut(input.message) || (session.awaiting && !isPlainYes(input.message))) {
       const parsed = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
       if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest) {
@@ -237,7 +242,9 @@ export async function runGenieTurn(input: {
 
     const rawParsed = parseRequest(input.message, input.user);
     const latest = mergeConstraints(rawParsed, session.constraints);
-    if (!rawParsed.wantsBetter && !rawParsed.wantsSummary && !rawParsed.wantsBest) {
+    if (rawParsed.wantsStatus || isStatusQuestion(input.message)) {
+      // Keep the saved spicy, diet, allergen, budget, and ETA limits.
+    } else if (!rawParsed.wantsBetter && !rawParsed.wantsSummary && !rawParsed.wantsBest) {
       if (hasFreshConstraints(rawParsed) || !session.constraints) {
         session.constraints = constraintsFrom(rawParsed, input.user);
       }
@@ -347,9 +354,11 @@ async function syncPreviewFromTools(
 function withDeliveryProof(
   text: string,
   preview: Record<string, unknown> | null,
-  cart: { map_proof?: unknown; eta_minutes?: number | null },
+  cart: { map_proof?: unknown; eta_minutes?: number | null; items?: unknown[]; item_count?: number },
 ): string {
   if (/OpenRouteService|Road lookup was unavailable/.test(text)) return text;
+  const cartEmpty = (cart.item_count ?? cart.items?.length ?? 0) === 0;
+  if (cartEmpty) return text;
   const proof = asMapProof(preview?.map_proof) ?? asMapProof(cart.map_proof);
   const sentence = formatDeliveryProof(proof);
   if (!sentence) return text;
