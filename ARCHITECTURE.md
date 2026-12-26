@@ -89,4 +89,4 @@ The dining room loads after first paint. Skip animation, `prefers-reduced-motion
 
 Before `fc24abf`, `better option` dropped the original spicy, budget, diet, allergen, and ETA limits. The fix saves those constraints and merges them on follow-up.
 
-The recorded run in `docs/eval-results.json` is 45/45 with 0 constraint violations, average 3.91 tool calls, average latency 4597.8 ms, and cost $0. Those figures are from 2026-12-26, commit `fc24abf` plus the working-tree fixes, model `deterministic-planner`. Groq numbers were not measured because `GROQ_API_KEY` was unset. Git does not contain a 44/45 eval artifact. Details: [docs/EVAL.md](docs/EVAL.md).
+The recorded run in `docs/eval-results.json` is 45/45 with 0 constraint violations, average 3.91 tool calls, average latency 4523.6 ms, and cost $0. Those figures are from 2026-12-26, commit `1928699`, model `deterministic-planner`. Groq numbers were not measured because `GROQ_API_KEY` was unset. Git does not contain a 44/45 eval artifact. Details: [docs/EVAL.md](docs/EVAL.md).

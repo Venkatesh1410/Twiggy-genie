@@ -80,7 +80,7 @@ A live probe on 2026-12-26 against `https://twiggy-genie-chi-seven.vercel.app` l
 
 7. **What is the ETA formula?** Prep plus travel at 22 km/h, minimum 8 minutes, haversine to the user pin or city mean. A farther pin raises ETA. Tests check that.
 
-8. **How does eval pass or fail?** Stored cart and orders. Intent 1 must store a non-empty cart at or under ₹300. Intent 5 must ask above ₹2000 and must not place. Current `docs/eval-results.json` is planner, 45/45, 0 violations, average 3.91 tool calls, average latency 4597.8 ms, cost $0, date 2026-12-26. Those are not Groq numbers. `npm run eval` exits 1 if any case fails.
+8. **How does eval pass or fail?** Stored cart and orders. Intent 1 must store a non-empty cart at or under ₹300. Intent 5 must ask above ₹2000 and must not place. Current `docs/eval-results.json` is planner, 45/45, 0 violations, average 3.91 tool calls, average latency 4523.6 ms, cost $0, date 2026-12-26. Those are not Groq numbers. `npm run eval` exits 1 if any case fails.
 
 9. **What broke?** See the three failures below. Do not recite a 44/45 eval unless you can show that artifact. Every committed `docs/eval-results.json` is 45/45. The first Genie commit `32dc348` already parses quantity only from dish counts.
 
@@ -96,7 +96,7 @@ A live probe on 2026-12-26 against `https://twiggy-genie-chi-seven.vercel.app` l
 
 2. **Vercel DB guard missed `VERCEL`.** Before this ship commit, `src/lib/db.ts` refused PGlite only when `CURSOR_APP_ID` was set. A Vercel host with no `DATABASE_URL` could open in-memory PGlite, and carts would vanish across isolates. The fix refuses PGlite when `VERCEL`, `NODE_ENV=production`, or `CURSOR_APP_ID` is set and `DATABASE_URL` is missing. Production still needs `DATABASE_URL`.
 
-3. **Docs drifted from the eval file.** README, ARCHITECTURE, and EVAL quoted 2026-12-23, `c0fcc75`, 17 tool calls, and 161.7 ms after a later planner run. Those docs now quote the 2026-12-26 planner file: 45/45, 3.91 tool calls, 4597.8 ms, $0. Say the file on disk.
+3. **Docs drifted from the eval file.** README, ARCHITECTURE, and EVAL quoted 2026-12-23, `c0fcc75`, 17 tool calls, and 161.7 ms after a later planner run. Those docs now quote the 2026-12-26 planner file: 45/45, 3.91 tool calls, 4523.6 ms, $0. Say the file on disk.
 
 The docs also tell a 44/45 story: intent 1 treated `300` as quantity, then intent 5 never asked above ₹2000. Git does not contain that failing eval. The quantity parser in `32dc348` already refuses that parse. If asked, say the current parser and the current eval file, and do not invent a failing commit.
 

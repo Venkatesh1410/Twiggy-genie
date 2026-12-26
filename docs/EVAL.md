@@ -2,8 +2,8 @@
 
 These measured numbers were written by `npm run eval` on 2026-12-26.
 
-Date in the eval file: 2026-12-26T06:44:00.284Z  
-Commit recorded in the eval file: `fc24abf` plus the working-tree Genie and backend fixes  
+Date in the eval file: 2026-12-26T06:48:30.163Z  
+Commit recorded in the eval file: `1928699`  
 Model: `deterministic-planner`  
 Fallback: `true`  
 Base URL at run time: `http://127.0.0.1:43147`
@@ -36,10 +36,10 @@ Raw output: `docs/eval-results.json`
 | Task success | 45/45 = 1.00 |
 | Constraint violations | 0 |
 | Average tool calls | 3.91 |
-| Average latency | 4597.8 ms |
+| Average latency | 4523.6 ms |
 | Total cost | $0 (planner fallback) |
 
-These numbers come from `docs/eval-results.json` (`average_tool_calls`: `3.911111111111111`, `average_latency_ms`: `4597.822222222222`, `total_cost_usd`: `0`). They are planner numbers, not Groq numbers. Latency is higher than the older local PGlite run because this eval talked to Neon.
+These numbers come from `docs/eval-results.json` (`average_tool_calls`: `3.911111111111111`, `average_latency_ms`: `4523.577777777778`, `total_cost_usd`: `0`). They are planner numbers, not Groq numbers. Latency is higher than the older local PGlite run because this eval talked to Neon.
 
 ## Metrics to report after the coordinator re-runs eval
 

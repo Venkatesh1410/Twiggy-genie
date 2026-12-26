@@ -177,8 +177,8 @@ Genie does not call the public URL. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 These numbers were measured on 2026-12-26 from `docs/eval-results.json`.
 
-Date: 2026-12-26T06:44:00.284Z  
-Commit recorded in the eval file: `fc24abf` plus the working-tree Genie and backend fixes in this commit  
+Date: 2026-12-26T06:48:30.163Z  
+Commit recorded in the eval file: `1928699`  
 Model: `deterministic-planner`  
 Fallback: `true`  
 Base URL at run time: `http://127.0.0.1:43147`
@@ -188,7 +188,7 @@ Base URL at run time: `http://127.0.0.1:43147`
 | Task success | 45/45 = 1.00 |
 | Constraint violations | 0 |
 | Average tool calls | 3.91 |
-| Average latency | 4597.8 ms |
+| Average latency | 4523.6 ms |
 | Cost | $0 |
 
 The judge reads `GET /api/cart` and `GET /api/orders`. These are planner numbers. Groq numbers were not measured because `GROQ_API_KEY` was unset. Latency is higher than the older local PGlite run because this eval talked to Neon. Full notes: [docs/EVAL.md](docs/EVAL.md).
