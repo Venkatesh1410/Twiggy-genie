@@ -149,14 +149,15 @@ export function TwiggyApp() {
 
   useEffect(() => {
     if (!order?.id) return;
+    const watchedId = order.id;
     const timer = window.setInterval(() => {
-      void api(`/api/orders/${encodeURIComponent(order.id)}`)
+      void api(`/api/orders/${encodeURIComponent(watchedId)}`)
         .then((body) => {
           const next = normalizeOrder(body);
-          if (next) setOrder(next);
+          setOrder((current) => (current?.id === watchedId && next ? next : current));
           setOrderError(null);
         })
-        .catch((err) => setOrderError(formatApiError(err, `GET /api/orders/${order.id}`)));
+        .catch((err) => setOrderError(formatApiError(err, `GET /api/orders/${watchedId}`)));
     }, 8000);
     return () => window.clearInterval(timer);
   }, [order?.id]);
@@ -512,11 +513,11 @@ export function TwiggyApp() {
                         const body = await api("/api/cart");
                         if (normalizeCart(body).items.length === 0) {
                           setPreview(null);
-                          await refreshLatestOrder();
                         }
                       } catch {
-                        await refreshLatestOrder();
+                        /* keep the last cart error path in refreshCart */
                       }
+                      await refreshLatestOrder();
                     })();
                   }}
                 />
