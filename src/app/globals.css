@@ -189,6 +189,8 @@
 [data-slot="button"] {
   border-radius: 0.28rem;
   letter-spacing: 0.03em;
+  min-height: 2.75rem;
+  min-width: 2.75rem;
 }
 
 [data-slot="card"] {
@@ -199,9 +201,10 @@
 
 [data-slot="input"],
 [data-slot="textarea"] {
-  min-height: 2.5rem;
+  min-height: 2.75rem;
   border-radius: 0.28rem;
   background: color-mix(in srgb, var(--cream) 88%, transparent);
+  font-size: 1rem;
 }
 
 [data-mood="night"] [data-slot="input"],
@@ -869,14 +872,16 @@
   border-left: 2px solid var(--brass);
   background: var(--cream);
   padding: 0.55rem 0.75rem;
-  font-size: 0.875rem;
+  font-size: 1rem;
+  line-height: 1.45;
 }
 
 .twiggy-bubble-genie {
   margin-right: 1.5rem;
   background: color-mix(in srgb, var(--cream) 82%, transparent);
   padding: 0.55rem 0.75rem;
-  font-size: 0.875rem;
+  font-size: 1rem;
+  line-height: 1.45;
 }
 
 .twiggy-status {
@@ -931,8 +936,12 @@
 }
 
 .twiggy-map-proof-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.35rem 0;
   color: var(--ink);
-  font-size: 0.875rem;
+  font-size: 1rem;
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
@@ -981,14 +990,15 @@
 }
 
 .twiggy-select {
-  height: 2.5rem;
+  height: 2.75rem;
+  min-height: 2.75rem;
   width: 100%;
   border: 1px solid var(--input);
   border-radius: 0.28rem;
   background: color-mix(in srgb, var(--cream) 88%, transparent);
   padding: 0 0.65rem;
   color: var(--foreground);
-  font-size: 0.875rem;
+  font-size: 1rem;
 }
 
 [data-mood="night"] .twiggy-select {
@@ -1010,11 +1020,11 @@
   }
 
   .twiggy-actions [data-slot="button"] {
-    min-height: 2.5rem;
+    min-height: 2.75rem;
   }
 
   .twiggy-table-main {
-    padding-bottom: 7.5rem;
+    padding-bottom: 8.25rem;
   }
 
   .twiggy-street-main {
@@ -1093,9 +1103,784 @@
   .twiggy-still,
   .twiggy-still *,
   .twiggy-shell,
-  .twiggy-shell * {
+  .twiggy-shell *,
+  .twiggy-table-figure,
+  .twiggy-table-figure * {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* Touch, chat, and motion. Ordering stays usable if animation is off. */
+
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+.twiggy-shell {
+  max-width: 100%;
+  overflow-x: clip;
+  font-size: 1rem;
+}
+
+.twiggy-shell p:not(.twiggy-kicker):not(.twiggy-map-proof-kicker),
+.twiggy-shell li,
+.twiggy-shell label,
+.twiggy-shell dd {
+  font-size: max(0.9375rem, 1em);
+}
+
+.twiggy-kicker,
+.twiggy-map-proof-kicker,
+.twiggy-map-proof dt {
+  font-size: 0.75rem;
+}
+
+.twiggy-header,
+.twiggy-header-row,
+.twiggy-actions,
+.twiggy-moods,
+.twiggy-table-main,
+.twiggy-street-main,
+.twiggy-panel,
+[data-slot="card"] {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.twiggy-actions,
+.twiggy-moods {
+  overflow: visible;
+}
+
+button,
+[data-slot="button"],
+[data-slot="tabs-trigger"],
+a.twiggy-map-proof-link,
+summary {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  touch-action: manipulation;
+}
+
+[data-slot="button"] {
+  height: auto;
+  white-space: normal;
+  overflow: visible;
+  padding-block: 0.55rem;
+}
+
+[data-slot="tabs-list"] {
+  height: auto !important;
+  min-height: 2.75rem;
+  width: 100%;
+  max-width: 100%;
+}
+
+[data-slot="tabs-trigger"] {
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  font-size: 0.9375rem;
+}
+
+.twiggy-yes {
+  min-height: 3rem;
+}
+
+.twiggy-cart-bar [data-slot="button"],
+.twiggy-auth [data-slot="button"][type="submit"],
+.twiggy-panel form [data-slot="button"][type="submit"] {
+  min-height: 2.75rem;
+}
+
+.twiggy-panel button[type="button"],
+.twiggy-panel li button,
+.twiggy-preview [data-slot="button"] {
+  min-height: 2.75rem;
+}
+
+.twiggy-chat-log details summary,
+.twiggy-bubble-genie details summary {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+
+.twiggy-bubble-genie .text-\[11px\],
+.twiggy-chat-log .text-\[11px\] {
+  font-size: 0.8125rem;
+}
+
+label:has(input[type="checkbox"]),
+.twiggy-preview label,
+.twiggy-auth label,
+.twiggy-panel label {
+  min-height: 2.75rem;
+  align-items: center;
+}
+
+input[type="checkbox"] {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-width: 1.25rem;
+  min-height: 1.25rem;
+  accent-color: var(--brass);
+}
+
+input,
+textarea,
+select,
+.twiggy-select {
+  scroll-margin-bottom: 8.5rem;
+  scroll-margin-top: 1rem;
+}
+
+.twiggy-panel,
+[data-slot="card"],
+.twiggy-preview,
+.twiggy-chat-log,
+.twiggy-bubble-user,
+.twiggy-bubble-genie,
+.twiggy-map-proof,
+.twiggy-alert {
+  transition:
+    transform 220ms ease,
+    opacity 220ms ease,
+    box-shadow 220ms ease,
+    border-color 220ms ease,
+    background-color 220ms ease;
+}
+
+.twiggy-panel,
+.twiggy-preview,
+.twiggy-auth {
+  animation: twiggy-panel-in 280ms ease both;
+}
+
+@keyframes twiggy-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+[data-slot="card"]:has(.twiggy-chat-log) {
+  overflow: visible;
+}
+
+.twiggy-chat-log {
+  height: 18rem !important;
+  min-height: 16rem;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+.twiggy-chat-log [data-slot="scroll-area-viewport"] {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+.twiggy-panel:has(.twiggy-chat-log) form {
+  position: sticky;
+  bottom: 0.4rem;
+  z-index: 8;
+  padding: 0.45rem 0 0.2rem;
+  background: color-mix(in srgb, var(--card) 96%, transparent);
+}
+
+.twiggy-shell[data-scene="table"] .twiggy-panel:has(.twiggy-chat-log) {
+  padding-bottom: 0.35rem;
+}
+
+.twiggy-panel:has(.twiggy-chat-log) textarea,
+.twiggy-panel:has(.twiggy-chat-log) [data-slot="textarea"] {
+  scroll-margin-bottom: 8.5rem;
+  min-height: 4.5rem;
+}
+
+.twiggy-table-main ul,
+.twiggy-auth,
+[data-slot="sheet-content"],
+[data-slot="dialog-content"] {
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
+.twiggy-shell[data-scene="table"],
+.twiggy-shell[data-scene="walking"] {
+  touch-action: pan-y;
+}
+
+.twiggy-table-main > div:has(.twiggy-table-figure) {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.twiggy-table-figure {
+  position: relative;
+  display: block;
+  width: 7.4rem;
+  height: 11.2rem;
+  pointer-events: none;
+  user-select: none;
+  z-index: 12;
+  background:
+    radial-gradient(70% 28% at 50% 92%, rgb(25 24 21 / 28%), transparent 70%),
+    linear-gradient(180deg, transparent 58%, rgb(247 243 234 / 10%));
+}
+
+.twiggy-cook {
+  position: absolute;
+  inset: 0;
+  transform-origin: 50% 100%;
+}
+
+.twiggy-cook-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: 0.15rem;
+  width: 3.4rem;
+  height: 0.45rem;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: rgb(25 24 21 / 28%);
+}
+
+.twiggy-cook-leg {
+  position: absolute;
+  bottom: 0.4rem;
+  width: 0.55rem;
+  height: 1.7rem;
+  background: #191815;
+}
+
+.twiggy-cook-leg-left {
+  left: 2.55rem;
+}
+
+.twiggy-cook-leg-right {
+  right: 2.55rem;
+}
+
+.twiggy-cook-body {
+  position: absolute;
+  left: 50%;
+  bottom: 1.9rem;
+  width: 2.35rem;
+  height: 3.15rem;
+  transform: translateX(-50%);
+  background: #191815;
+  box-shadow: inset 0 0 0 1px rgb(208 173 116 / 28%);
+}
+
+.twiggy-cook-apron {
+  position: absolute;
+  left: 50%;
+  bottom: 2.05rem;
+  width: 1.55rem;
+  height: 2.15rem;
+  transform: translateX(-50%);
+  background: #f7f3ea;
+}
+
+.twiggy-cook-arm {
+  position: absolute;
+  top: 4.55rem;
+  width: 0.48rem;
+  height: 2.15rem;
+  background: #26231e;
+  transform-origin: 50% 0.2rem;
+}
+
+.twiggy-cook-arm-left {
+  left: 1.85rem;
+  transform: rotate(12deg);
+}
+
+.twiggy-cook-arm-right {
+  right: 1.85rem;
+  transform: rotate(-12deg);
+}
+
+.twiggy-cook-head {
+  position: absolute;
+  left: 50%;
+  top: 1.55rem;
+  width: 1.55rem;
+  height: 1.55rem;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #d0ad74;
+}
+
+.twiggy-cook-hat {
+  position: absolute;
+  left: 50%;
+  top: 0.85rem;
+  width: 1.85rem;
+  height: 0.85rem;
+  transform: translateX(-50%);
+  background: #f7f3ea;
+  box-shadow: 0 -0.45rem 0 #f7f3ea;
+}
+
+.twiggy-cook-notepad,
+.twiggy-cook-pan,
+.twiggy-cook-tray,
+.twiggy-cook-plate,
+.twiggy-cook-stop,
+.twiggy-cook-steam {
+  position: absolute;
+  opacity: 0;
+}
+
+.twiggy-cook-notepad {
+  right: 1.15rem;
+  top: 5.35rem;
+  width: 0.85rem;
+  height: 1.15rem;
+  background: #eee9df;
+  box-shadow: inset 0 0 0 1px #a7793d;
+}
+
+.twiggy-cook-pan {
+  right: 0.55rem;
+  top: 6.15rem;
+  width: 1.55rem;
+  height: 0.38rem;
+  border-radius: 0 0 0.4rem 0.4rem;
+  background: #a7793d;
+}
+
+.twiggy-cook-pan::after {
+  content: "";
+  position: absolute;
+  right: -0.7rem;
+  top: 0.1rem;
+  width: 0.75rem;
+  height: 0.16rem;
+  background: #26231e;
+}
+
+.twiggy-cook-steam {
+  width: 0.28rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: rgb(247 243 234 / 70%);
+}
+
+.twiggy-cook-steam-a {
+  right: 1.35rem;
+  top: 5.15rem;
+}
+
+.twiggy-cook-steam-b {
+  right: 0.95rem;
+  top: 5.05rem;
+}
+
+.twiggy-cook-tray {
+  left: 50%;
+  top: 6.35rem;
+  width: 2.4rem;
+  height: 0.28rem;
+  transform: translateX(-50%);
+  background: #d0ad74;
+}
+
+.twiggy-cook-plate {
+  left: 50%;
+  top: 5.85rem;
+  width: 1.15rem;
+  height: 0.38rem;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #f7f3ea;
+  box-shadow: 0 0 0 1px #a7793d;
+}
+
+.twiggy-cook-stop {
+  right: 0.85rem;
+  top: 4.85rem;
+  width: 0.85rem;
+  height: 0.85rem;
+  border-radius: 50%;
+  background: #a7793d;
+}
+
+.twiggy-table-figure[data-state="idle"] .twiggy-cook {
+  animation: twiggy-cook-breathe 2.8s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="listening"] .twiggy-cook {
+  animation: twiggy-cook-listen 1.8s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="listening"] .twiggy-cook-notepad,
+.twiggy-table-figure[data-state="listening"] .twiggy-cook-arm-right {
+  opacity: 1;
+}
+
+.twiggy-table-figure[data-state="listening"] .twiggy-cook-arm-right {
+  animation: twiggy-cook-write 1.1s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="searching"] .twiggy-cook-head,
+.twiggy-table-figure[data-state="searching"] .twiggy-cook-hat {
+  animation: twiggy-cook-look 1.6s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="searching"] .twiggy-cook-arm-left {
+  animation: twiggy-cook-brow 1.6s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="cooking"] .twiggy-cook-pan,
+.twiggy-table-figure[data-state="cooking"] .twiggy-cook-steam {
+  opacity: 1;
+}
+
+.twiggy-table-figure[data-state="cooking"] .twiggy-cook-arm-right {
+  animation: twiggy-cook-stir 0.7s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="cooking"] .twiggy-cook-steam-a {
+  animation: twiggy-cook-steam 1.4s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="cooking"] .twiggy-cook-steam-b {
+  animation: twiggy-cook-steam 1.4s ease-in-out 0.35s infinite;
+}
+
+.twiggy-table-figure[data-state="plating"] .twiggy-cook-plate,
+.twiggy-table-figure[data-state="plating"] .twiggy-cook-tray {
+  opacity: 1;
+}
+
+.twiggy-table-figure[data-state="plating"] .twiggy-cook-arm-right,
+.twiggy-table-figure[data-state="plating"] .twiggy-cook-plate {
+  animation: twiggy-cook-plate 1.3s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="waiting"] .twiggy-cook-tray,
+.twiggy-table-figure[data-state="waiting"] .twiggy-cook-plate {
+  opacity: 1;
+}
+
+.twiggy-table-figure[data-state="waiting"] .twiggy-cook {
+  animation: twiggy-cook-wait 2.2s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="refused"] .twiggy-cook-stop {
+  opacity: 1;
+}
+
+.twiggy-table-figure[data-state="refused"] .twiggy-cook-head,
+.twiggy-table-figure[data-state="refused"] .twiggy-cook-hat {
+  animation: twiggy-cook-refuse 0.9s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="refused"] .twiggy-cook-arm-right {
+  transform: rotate(-78deg);
+}
+
+.twiggy-table-figure[data-state="sending"] .twiggy-cook-tray,
+.twiggy-table-figure[data-state="sending"] .twiggy-cook-plate,
+.twiggy-table-figure[data-state="delivered"] .twiggy-cook-tray,
+.twiggy-table-figure[data-state="delivered"] .twiggy-cook-plate {
+  opacity: 1;
+}
+
+.twiggy-table-figure[data-state="sending"] .twiggy-cook {
+  animation: twiggy-cook-send 1.1s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="sending"] .twiggy-cook-leg-left {
+  animation: twiggy-cook-step 0.55s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-state="sending"] .twiggy-cook-leg-right {
+  animation: twiggy-cook-step 0.55s ease-in-out 0.27s infinite;
+}
+
+.twiggy-table-figure[data-state="delivered"] .twiggy-cook {
+  animation: twiggy-cook-present 1.8s ease-in-out infinite;
+}
+
+.twiggy-table-figure[data-reduced="true"] .twiggy-cook,
+.twiggy-table-figure[data-reduced="true"] .twiggy-cook * {
+  animation: none !important;
+}
+
+.twiggy-table-figure[data-reduced="true"][data-state="listening"] .twiggy-cook {
+  transform: translateY(2px) rotate(-2deg);
+}
+
+.twiggy-table-figure[data-reduced="true"][data-state="cooking"] .twiggy-cook-arm-right {
+  transform: rotate(-28deg);
+}
+
+.twiggy-table-figure[data-reduced="true"][data-state="refused"] .twiggy-cook-head,
+.twiggy-table-figure[data-reduced="true"][data-state="refused"] .twiggy-cook-hat {
+  transform: translateX(calc(-50% + 3px));
+}
+
+.twiggy-table-figure[data-reduced="true"][data-state="sending"] .twiggy-cook {
+  transform: translateX(6px);
+}
+
+@keyframes twiggy-cook-breathe {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes twiggy-cook-listen {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0deg);
+  }
+  50% {
+    transform: translateY(2px) rotate(-3deg);
+  }
+}
+
+@keyframes twiggy-cook-write {
+  0%,
+  100% {
+    transform: rotate(-38deg);
+  }
+  50% {
+    transform: rotate(-52deg);
+  }
+}
+
+@keyframes twiggy-cook-look {
+  0%,
+  100% {
+    transform: translateX(-50%);
+  }
+  35% {
+    transform: translateX(calc(-50% - 5px));
+  }
+  70% {
+    transform: translateX(calc(-50% + 5px));
+  }
+}
+
+@keyframes twiggy-cook-brow {
+  0%,
+  100% {
+    transform: rotate(12deg);
+  }
+  50% {
+    transform: rotate(-48deg);
+  }
+}
+
+@keyframes twiggy-cook-stir {
+  0%,
+  100% {
+    transform: rotate(-24deg);
+  }
+  50% {
+    transform: rotate(-58deg);
+  }
+}
+
+@keyframes twiggy-cook-steam {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translateY(-8px);
+    opacity: 0.8;
+  }
+}
+
+@keyframes twiggy-cook-plate {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(5px);
+  }
+}
+
+@keyframes twiggy-cook-wait {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes twiggy-cook-refuse {
+  0%,
+  100% {
+    transform: translateX(-50%);
+  }
+  35% {
+    transform: translateX(calc(-50% - 4px));
+  }
+  70% {
+    transform: translateX(calc(-50% + 4px));
+  }
+}
+
+@keyframes twiggy-cook-send {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  50% {
+    transform: translateX(8px);
+  }
+}
+
+@keyframes twiggy-cook-step {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes twiggy-cook-present {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@media (max-width: 767px) {
+  .twiggy-shell[data-scene="table"] .twiggy-table-figure {
+    width: 4.4rem;
+    height: 5.4rem;
+  }
+
+  .twiggy-shell[data-scene="table"] .twiggy-table-main > div:has(.twiggy-table-figure) {
+    margin-bottom: 0.35rem;
+  }
+
+  .twiggy-shell[data-scene="table"] .twiggy-table-main > div:has(.twiggy-table-figure) .twiggy-kicker {
+    position: relative;
+    z-index: 13;
+    background: color-mix(in srgb, var(--background) 82%, transparent);
+  }
+
+  .twiggy-shell[data-scene="table"] .twiggy-title .text-sm {
+    display: none;
+  }
+
+  .twiggy-shell[data-scene="table"] .twiggy-panel:has(.twiggy-chat-log) [data-slot="card-content"] > p.text-sm {
+    display: none;
+  }
+
+  .twiggy-chat-log {
+    height: 8.75rem !important;
+    min-height: 8.25rem;
+  }
+
+  .twiggy-example-prompt {
+    display: none;
+  }
+
+  .twiggy-shell[data-scene="table"] .twiggy-panel:has(.twiggy-chat-log) {
+    backdrop-filter: none;
+    animation: none;
+    transform: none;
+  }
+
+  .twiggy-shell[data-scene="table"] [data-slot="tabs-content"]:not([hidden]) .twiggy-panel:has(.twiggy-chat-log) form {
+    position: fixed;
+    left: 0.85rem;
+    right: 0.85rem;
+    bottom: calc(4.95rem + env(safe-area-inset-bottom, 0px) + env(keyboard-inset-height, 0px));
+    z-index: 28;
+    width: auto;
+    max-width: calc(100% - 1.7rem);
+    padding: 0.55rem 0.7rem 0.65rem;
+    border: 1px solid color-mix(in srgb, var(--brass) 28%, var(--border));
+    background: color-mix(in srgb, var(--card) 96%, transparent);
+    box-shadow: var(--twiggy-shadow);
+  }
+
+  .twiggy-shell[data-scene="table"] .twiggy-panel:has(.twiggy-chat-log) {
+    padding-bottom: 9.5rem;
+  }
+
+  .twiggy-table-main {
+    padding-bottom: calc(14.5rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .twiggy-auth {
+    margin-bottom: 0.75rem;
+    scroll-margin-bottom: 6.5rem;
+  }
+
+  .twiggy-cart-bar {
+    padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  .twiggy-bubble-user {
+    margin-left: 1.1rem;
+  }
+
+  .twiggy-bubble-genie {
+    margin-right: 0.7rem;
+  }
+
+  .twiggy-table-figure {
+    width: 6.6rem;
+    height: 9.6rem;
+  }
+
+  .twiggy-fallback-note {
+    font-size: 0.8125rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .twiggy-chat-log {
+    height: 18.5rem !important;
+    min-height: 16.5rem;
+  }
+
+  .twiggy-shell[data-scene="table"] .twiggy-panel:has(.twiggy-chat-log) form {
+    position: sticky;
+    bottom: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .twiggy-table-figure .twiggy-cook,
+  .twiggy-table-figure .twiggy-cook * {
+    animation: none !important;
+    transition: none !important;
   }
 }

@@ -1,14 +1,15 @@
-import { dishAllowed } from "./guardrails";
 import {
   dishNameMatches,
+  dishSafeForUser,
   HIGH_VALUE_LIMIT,
   isStatusQuestion,
   parseRequest,
+  profileConflict,
   shouldAskClarifyingQuestion,
+  userAvoidsFish,
   type ParsedRequest,
 } from "./genie-policy";
 import type { GenieMcpSession, ToolInvokeResult } from "./genie-tools";
-import { asMapProof, formatDeliveryProof } from "./map-proof-types";
 import { listOrders } from "./commerce";
 import type { CartView, OrderView, UserProfile } from "./types";
 
@@ -143,14 +144,16 @@ function dishesFromMenus(
       const spice_level = Number(dish.spice_level ?? 0);
       const prep_minutes = Number(dish.prep_minutes ?? 15);
       const rating = Number(dish.rating ?? 0);
-      const allowed = dishAllowed(user, {
-        id: dishId,
-        name,
-        veg_type: veg_type as "veg" | "egg" | "nonveg",
-        jain_friendly,
-        allergens,
-      });
-      if (!allowed.ok) continue;
+      if (
+        !dishSafeForUser(user, {
+          name,
+          veg_type,
+          jain_friendly,
+          allergens,
+        })
+      ) {
+        continue;
+      }
       if (options.excludeDishIds?.includes(dishId)) continue;
       if (parsed.spiceMin != null && parsed.spiceMin >= 3 && /rasmalai|gulab|jamun|brownie|ice cream|kheer|halwa|jalebi|laddu|dessert/i.test(name)) {
         continue;
@@ -178,8 +181,12 @@ function dishesFromMenus(
       });
     }
   }
-  candidates.sort((a, b) => scoreCandidate(b, parsed) - scoreCandidate(a, parsed));
-  return candidates;
+  const preferNonVeg = parsed.wantsNonVeg || (user.diet === "nonveg" && !parsed.dish);
+  const ranked = preferNonVeg && candidates.some((dish) => dish.veg_type === "nonveg")
+    ? candidates.filter((dish) => dish.veg_type === "nonveg")
+    : candidates;
+  ranked.sort((a, b) => scoreCandidate(b, parsed) - scoreCandidate(a, parsed));
+  return ranked;
 }
 
 export async function collectCandidates(
@@ -290,7 +297,7 @@ async function previewAndWait(
   return {
     preview: payload,
     awaiting: "yes",
-    text: `Preview ready for ${items} from ${payload.restaurant_name ?? "the restaurant"}. Total ₹${total}, scored ETA ${payload.eta_minutes ?? "?"} minutes. ${formatDeliveryProof(asMapProof(payload.map_proof))} Reply yes to place the order.`.replace(/\s+/g, " ").trim(),
+    text: `Preview ready for ${items} from ${payload.restaurant_name ?? "the restaurant"}. Total ₹${total}, scored ETA ${payload.eta_minutes ?? "?"} min; Reply yes to place.`,
   };
 }
 
@@ -314,14 +321,25 @@ export async function runDeterministicPlanner(input: {
     return answerStatusQuestion({ mcp, emit, cart, user });
   }
 
+  const conflict = profileConflict(parsed, user);
+  if (conflict.conflict) {
+    return {
+      text: conflict.reply,
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
+  }
+
   if (parsed.makeItTwo && cart.items.length > 0) {
     const item = cart.items[0];
     if (item.quantity !== 2) {
       await emitTool(mcp, emit, "update_cart", { dish_id: item.dish_id, quantity: 2 });
     }
     const previewed = await previewAndWait(mcp, emit, false);
+    const liveCart = (await emitTool(mcp, emit, "view_cart", {})).cart;
     return {
-      text: `Updated ${item.name} to quantity 2. ${previewed.text}`,
+      text: cartRecommendation(liveCart, user, previewed.preview),
       preview: previewed.preview,
       confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
       awaiting: previewed.awaiting,
@@ -352,8 +370,9 @@ export async function runDeterministicPlanner(input: {
     }
     await emitTool(mcp, emit, "add_to_cart", { dish_id: replacement.dish_id, quantity: paneer.quantity });
     const previewed = await previewAndWait(mcp, emit, false);
+    const liveCart = (await emitTool(mcp, emit, "view_cart", {})).cart;
     return {
-      text: `Swapped ${paneer.name} for ${replacement.name} (spice ${replacement.spice_level}, ₹${replacement.price}). ${previewed.text}`,
+      text: cartRecommendation(liveCart, user, previewed.preview),
       preview: previewed.preview,
       confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
       awaiting: previewed.awaiting,
@@ -447,39 +466,52 @@ export async function runDeterministicPlanner(input: {
     };
   }
 
+  const liveCart = (await emitTool(mcp, emit, "view_cart", {})).cart ?? live;
   const previewed = await previewAndWait(mcp, emit, false);
   return {
     text:
       previewed.awaiting === "high_value"
         ? `${quantity} × ${choice.name} from ${choice.restaurant_name}. ${previewed.text}`
-        : shortRecommendation(choice, quantity, user, previewed.preview),
+        : cartRecommendation(liveCart, user, previewed.preview),
     preview: previewed.preview,
     confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
     awaiting: previewed.awaiting,
   };
 }
 
-function proofClause(preview: Record<string, unknown> | null | undefined, fallbackEta: number | null): string {
-  const proof = asMapProof(preview?.map_proof);
-  if (proof) return formatDeliveryProof(proof);
-  return `Scored ETA ${fallbackEta ?? "?"} min.`;
+function dietWord(vegType: string | undefined): string {
+  if (vegType === "nonveg") return "non-veg";
+  if (vegType === "egg") return "egg";
+  return "vegetarian";
 }
 
-function shortRecommendation(
-  choice: CandidateDish,
-  quantity: number,
+function safetyPhrase(
+  user: UserProfile,
+  item: { name: string; veg_type?: string; allergens?: string[]; spice_level?: number },
+): string {
+  const bits = [dietWord(item.veg_type)];
+  const allergens = (item.allergens ?? []).map((value) => value.toLowerCase());
+  if (user.allergens.some((value) => value.toLowerCase() === "peanut") && !allergens.includes("peanut")) {
+    bits.push("no peanuts");
+  }
+  if (userAvoidsFish(user)) bits.push("no fish");
+  if ((item.spice_level ?? 0) >= 3) bits.push("spicy");
+  return bits.join(", ");
+}
+
+function cartRecommendation(
+  cart: CartView | null | undefined,
   user: UserProfile,
   preview?: Record<string, unknown> | null,
 ): string {
-  const safe = [
-    user.diet === "veg" || choice.veg_type === "veg" ? "vegetarian" : choice.veg_type,
-    user.allergens.includes("peanut") ? "no peanuts" : null,
-    choice.spice_level >= 3 ? "spicy" : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  const qty = quantity > 1 ? `${quantity} × ` : "";
-  return `${qty}${choice.name} from ${choice.restaurant_name}, ₹${choice.price}, scored ETA ${choice.eta_minutes ?? "?"} min. ${proofClause(preview, choice.eta_minutes)} Safe: ${safe}. Reply yes to place.`;
+  const item = cart?.items[0];
+  if (!item || !cart) {
+    return "I could not confirm the cart from the latest tools. Tell me what to change?";
+  }
+  const total = Number(preview?.total ?? cart.total);
+  const eta = preview?.eta_minutes ?? cart.eta_minutes;
+  const qty = item.quantity > 1 ? `${item.quantity} × ` : "";
+  return `${qty}${item.name} from ${cart.restaurant_name ?? "the restaurant"}, ₹${item.unit_price}, ${safetyPhrase(user, item)}. Total ₹${total}, scored ETA ${eta ?? "?"} min; Reply yes to place.`;
 }
 
 async function handleFollowUp(input: {
@@ -507,7 +539,7 @@ async function handleFollowUp(input: {
       };
     }
     return {
-      text: `${current.name} is in the cart at ₹${cart.total}. ${proofClause({ map_proof: cart.map_proof }, cart.eta_minutes)} It stays within the earlier diet, allergy, price, and time limits. Reply yes to place.`,
+      text: `${current.name} stays in the cart at ₹${cart.total}, scored ETA ${cart.eta_minutes ?? "?"} min. It still matches the earlier diet, allergy, price, and time limits; Reply yes to place.`,
       preview: null,
       confirmation_id: null,
       awaiting: null,
@@ -531,8 +563,9 @@ async function handleFollowUp(input: {
   const quantity = current?.quantity ?? 1;
   if (parsed.wantsBest && current && current.dish_id === choice.dish_id) {
     const previewed = await previewAndWait(mcp, emit, false);
+    const liveCart = (await emitTool(mcp, emit, "view_cart", {})).cart ?? cart;
     return {
-      text: summaryReply(choice, user, previewed.preview),
+      text: cartRecommendation(liveCart, user, previewed.preview),
       preview: previewed.preview,
       confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
       awaiting: previewed.awaiting,
@@ -552,46 +585,24 @@ async function handleFollowUp(input: {
     };
   }
   const previewed = await previewAndWait(mcp, emit, false);
+  const liveCart = (await emitTool(mcp, emit, "view_cart", {})).cart;
   return {
-    text: parsed.wantsSummary || parsed.wantsBest
-      ? summaryReply(choice, user, previewed.preview)
-      : shortRecommendation(choice, quantity, user, previewed.preview),
+    text: cartRecommendation(liveCart, user, previewed.preview),
     preview: previewed.preview,
     confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
     awaiting: previewed.awaiting,
   };
 }
 
-function summaryReply(
-  choice: CandidateDish,
-  user: UserProfile,
-  preview?: Record<string, unknown> | null,
-): string {
-  const safe = [
-    user.diet === "veg" || choice.veg_type === "veg" ? "vegetarian" : choice.veg_type,
-    user.allergens.includes("peanut") ? "no peanuts" : null,
-    choice.spice_level >= 3 ? "spicy" : null,
-  ]
-    .filter(Boolean)
-    .join(", ");
-  return `Best option: ${choice.name} from ${choice.restaurant_name}. ₹${choice.price}, scored ETA ${choice.eta_minutes ?? "?"} min, ${safe}. ${proofClause(preview, choice.eta_minutes)} Reply yes to place.`;
-}
-
 export function statusReplyFromCart(cart: CartView, latestOrder?: OrderView | null): string {
   if (!cart.items.length) {
     if (latestOrder) {
-      const proof = formatDeliveryProof(asMapProof(latestOrder.map_proof));
-      const fallback = proof || `Scored ETA ${latestOrder.eta_minutes} min.`;
-      return `Order ${latestOrder.id} is ${latestOrder.status}. ${fallback}`.replace(/\s+/g, " ").trim();
+      return `Order ${latestOrder.id} is ${latestOrder.status}, scored ETA ${latestOrder.eta_minutes} min. Proof is on the dish card.`;
     }
     return "The cart is empty. What should I order?";
   }
   const items = cart.items.map((item) => `${item.quantity}× ${item.name}`).join(", ");
-  const proof = formatDeliveryProof(asMapProof(cart.map_proof));
-  const fallback = proof || `Scored ETA ${cart.eta_minutes ?? "?"} min.`;
-  return `${items} from ${cart.restaurant_name ?? "the restaurant"}, ₹${cart.total}. ${fallback}`
-    .replace(/\s+/g, " ")
-    .trim();
+  return `${items} from ${cart.restaurant_name ?? "the restaurant"}, ₹${cart.total}, scored ETA ${cart.eta_minutes ?? "?"} min. Proof is on the dish card.`;
 }
 
 async function answerStatusQuestion(input: {

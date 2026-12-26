@@ -1,7 +1,8 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { getCart, removeFromCart, updateCartItem } from "./commerce";
+import { getCart, getDish, removeFromCart, updateCartItem } from "./commerce";
 import { AppError } from "./errors";
+import { dishSafeForUser } from "./genie-policy";
 import { createTwiggyMcpServer } from "./mcp-server";
 import type { CartView, UserProfile } from "./types";
 
@@ -174,6 +175,23 @@ export class GenieMcpSession {
         summary: summarize(name, data, "", false),
         cart: result.cart,
       };
+    }
+
+    if (name === "add_to_cart") {
+      const dishId = String(args.dish_id ?? args.id ?? "").trim();
+      const dish = dishId ? await getDish(dishId) : null;
+      if (dish && !dishSafeForUser(this.user, dish)) {
+        const text = `Dish ${dish.id} (${dish.name}) is not safe for the saved diet or allergens.`;
+        return {
+          name,
+          args,
+          ok: false,
+          isError: true,
+          data: { message: text },
+          text,
+          summary: text,
+        };
+      }
     }
 
     await this.open();

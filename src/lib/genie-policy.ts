@@ -23,6 +23,18 @@ export type ParsedRequest = {
   wantsSummary: boolean;
   wantsBest: boolean;
   wantsStatus: boolean;
+  requestedDiet: Diet | null;
+  requestedCity: string | null;
+  requestedAllergens: string[];
+  wantsNonVeg: boolean;
+};
+
+export type ProfileConflict = {
+  conflict: true;
+  reply: string;
+  reasons: string[];
+} | {
+  conflict: false;
 };
 
 export type SavedConstraints = {
@@ -65,8 +77,154 @@ const CUISINE_ALIASES: Array<{ cuisine: string; patterns: RegExp[] }> = [
   { cuisine: "Seafood", patterns: [/\bseafood\b/i] },
 ];
 
+const CITY_ALIASES: Array<{ city: string; pattern: RegExp }> = [
+  { city: "Bengaluru", pattern: /\b(?:bengaluru|bangalore)\b/i },
+  { city: "Mumbai", pattern: /\bmumbai\b/i },
+  { city: "Delhi", pattern: /\bdelhi\b/i },
+  { city: "Hyderabad", pattern: /\bhyderabad\b/i },
+  { city: "Chennai", pattern: /\bchennai\b/i },
+  { city: "Pune", pattern: /\bpune\b/i },
+];
+
+const ALLERGEN_PATTERNS: Array<{ allergen: string; pattern: RegExp }> = [
+  { allergen: "peanut", pattern: /\bpeanuts?\b/i },
+  { allergen: "tree_nut", pattern: /\btree[\s-]*nuts?\b/i },
+  { allergen: "shellfish", pattern: /\bshellfish\b/i },
+  { allergen: "fish", pattern: /\bfish\b/i },
+  { allergen: "gluten", pattern: /\bgluten\b/i },
+  { allergen: "dairy", pattern: /\bdairy\b/i },
+  { allergen: "soy", pattern: /\bsoy\b/i },
+  { allergen: "egg", pattern: /\begg allerg|\ballergic to eggs?\b|\bno eggs?\b|\begg[- ]free\b/i },
+];
+
 export function normalizeMessage(text: string): string {
   return text.trim().replace(/\s+/g, " ");
+}
+
+export function normalizeAllergen(value: string): string {
+  return value.trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+export function dietLabel(diet: Diet | string | null | undefined): string {
+  if (diet === "veg") return "vegetarian";
+  if (diet === "nonveg") return "non-veg";
+  if (diet === "jain") return "Jain";
+  if (diet === "eggetarian") return "eggetarian";
+  return diet ? String(diet) : "unknown diet";
+}
+
+export function parseRequestedDiet(text: string): Diet | null {
+  const normalized = normalizeMessage(text);
+  if (
+    /\banon[\s-]*veg(?:etarian)?\b/i.test(normalized) ||
+    /\bnon[\s-]*veg(?:etarian)?\b/i.test(normalized) ||
+    /\bnonveg\b/i.test(normalized) ||
+    /\bnon[\s-]*vegetarian\b/i.test(normalized)
+  ) {
+    return "nonveg";
+  }
+  if (/\beggetarian\b/i.test(normalized)) return "eggetarian";
+  if (/\bjain\b/i.test(normalized)) return "jain";
+  if (/\bvegetarian\b/i.test(normalized) || /\bveg diet\b/i.test(normalized) || /\bi am veg\b/i.test(normalized)) {
+    return "veg";
+  }
+  return null;
+}
+
+export function parseRequestedCity(text: string): string | null {
+  const normalized = normalizeMessage(text);
+  for (const alias of CITY_ALIASES) {
+    if (alias.pattern.test(normalized)) return alias.city;
+  }
+  return null;
+}
+
+export function parseRequestedAllergens(text: string): string[] {
+  const normalized = normalizeMessage(text);
+  const found = new Set<string>();
+  const safetyCue =
+    /\ballerg/i.test(normalized) ||
+    /\bno\b/i.test(normalized) ||
+    /\bfree\b/i.test(normalized) ||
+    /\bwithout\b/i.test(normalized);
+  if (!safetyCue) return [];
+  for (const item of ALLERGEN_PATTERNS) {
+    if (item.pattern.test(normalized)) found.add(item.allergen);
+  }
+  return [...found];
+}
+
+export function profileSummary(user: UserProfile): string {
+  const allergens = user.allergens.length
+    ? `${user.allergens.map((item) => item.replace(/_/g, " ")).join(", ")} allergy`
+    : "no listed allergens";
+  const budget = user.budget != null ? `budget ₹${user.budget}` : "no saved budget";
+  return `${user.city ?? "unknown city"}, ${dietLabel(user.diet)}, ${allergens}, ${budget}`;
+}
+
+function requestSummary(parsed: ParsedRequest): string {
+  const parts: string[] = [];
+  if (parsed.requestedCity) parts.push(parsed.requestedCity);
+  if (parsed.requestedDiet) parts.push(dietLabel(parsed.requestedDiet));
+  if (parsed.requestedAllergens.length) {
+    parts.push(`${parsed.requestedAllergens.map((item) => item.replace(/_/g, " ")).join(", ")} allergy`);
+  }
+  if (parsed.maxPrice != null && parsed.statedPrice) parts.push(`under ₹${parsed.maxPrice}`);
+  if (parsed.dish) parts.push(parsed.dish);
+  if (/\blunch\b/i.test(parsed.normalized)) parts.push("lunch");
+  if (/\bdinner\b/i.test(parsed.normalized)) parts.push("dinner");
+  if (parts.length === 0) parts.push(parsed.normalized);
+  return parts.join(", ");
+}
+
+export function profileConflict(parsed: ParsedRequest, user: UserProfile): ProfileConflict {
+  if (parsed.wantsStatus) return { conflict: false };
+  const reasons: string[] = [];
+  if (parsed.requestedCity && user.city && parsed.requestedCity.toLowerCase() !== user.city.toLowerCase()) {
+    reasons.push("city");
+  }
+  if (parsed.requestedDiet && parsed.requestedDiet !== user.diet) {
+    reasons.push("diet");
+  }
+  // A tighter chat allergy still uses the saved list. It does not rewrite the profile.
+  if (reasons.length === 0) return { conflict: false };
+
+  const vegNonVeg = (user.diet === "veg" || user.diet === "jain") && parsed.requestedDiet === "nonveg";
+  const ask = vegNonVeg
+    ? "Ask for a vegetarian dish or change your profile?"
+    : "Update your profile or order within the saved profile?";
+  return {
+    conflict: true,
+    reasons,
+    reply: `Your saved profile is ${profileSummary(user)}. You asked for ${requestSummary(parsed)}; ${ask}`,
+  };
+}
+
+export function dishLooksLikeFish(dish: { name: string; allergens?: string[] }): boolean {
+  const allergens = (dish.allergens ?? []).map(normalizeAllergen);
+  if (allergens.includes("fish") || allergens.includes("shellfish")) return true;
+  return /\b(fish|prawns?|shrimp|crab|seafood|pomfret|surmai)\b/i.test(dish.name);
+}
+
+export function userAvoidsFish(user: UserProfile): boolean {
+  return user.allergens.some((item) => {
+    const value = normalizeAllergen(item);
+    return value === "fish" || value === "shellfish";
+  });
+}
+
+export function dishSafeForUser(
+  user: UserProfile,
+  dish: { name: string; veg_type: string; jain_friendly: boolean; allergens: string[] },
+): boolean {
+  const blocked = user.allergens.map(normalizeAllergen);
+  const present = (dish.allergens ?? []).map(normalizeAllergen);
+  if (blocked.some((allergen) => present.includes(allergen))) return false;
+  if (userAvoidsFish(user) && dishLooksLikeFish(dish)) return false;
+  if (user.diet === "veg" && dish.veg_type !== "veg") return false;
+  if (user.diet === "jain" && !dish.jain_friendly) return false;
+  if (user.diet === "eggetarian" && dish.veg_type === "nonveg") return false;
+  return true;
 }
 
 export function isPlainYes(text: string): boolean {
@@ -176,6 +334,10 @@ export function parseRequest(text: string, user: UserProfile): ParsedRequest {
     spiceMax = 2;
   }
 
+  const requestedDiet = parseRequestedDiet(normalized);
+  const requestedCity = parseRequestedCity(normalized);
+  const requestedAllergens = parseRequestedAllergens(normalized);
+
   return {
     raw,
     normalized,
@@ -197,6 +359,10 @@ export function parseRequest(text: string, user: UserProfile): ParsedRequest {
     wantsSummary: /\bsummar/i.test(normalized),
     wantsBest: /\bbest option\b/i.test(normalized) || /\bthe best\b/i.test(normalized),
     wantsStatus: isStatusQuestion(normalized),
+    requestedDiet,
+    requestedCity,
+    requestedAllergens,
+    wantsNonVeg: requestedDiet === "nonveg",
   };
 }
 
@@ -208,8 +374,8 @@ export function constraintsFrom(parsed: ParsedRequest, user: UserProfile): Saved
     maxEta: parsed.maxEta,
     spiceMin: parsed.spiceMin,
     spiceMax: parsed.spiceMax,
-    vegetarian: user.diet === "veg" || user.diet === "jain" || /\bvegetarian\b/i.test(parsed.normalized),
-    noPeanuts: user.allergens.some((item) => item.toLowerCase() === "peanut") || /\bno peanuts?\b/i.test(parsed.normalized),
+    vegetarian: user.diet === "veg" || user.diet === "jain",
+    noPeanuts: user.allergens.some((item) => normalizeAllergen(item) === "peanut"),
   };
 }
 
@@ -269,6 +435,8 @@ export function hasActSignal(parsed: ParsedRequest): boolean {
       parsed.spiceMin != null ||
       parsed.spiceMax != null ||
       parsed.maxEta != null ||
+      parsed.wantsNonVeg ||
+      /\b(lunch|dinner|breakfast|meal)\b/i.test(parsed.normalized) ||
       /\bjain (food|lunch|dinner|meal)\b/i.test(parsed.normalized) ||
       (/\bjain\b/i.test(parsed.normalized) && /\b(food|lunch|dinner|meal)\b/i.test(parsed.normalized)),
   );
@@ -330,6 +498,7 @@ export function cartFitsRequest(
       quantity: number;
       spice_level?: number;
       veg_type?: string;
+      jain_friendly?: boolean;
       allergens?: string[];
     }>;
     total: number;
@@ -348,11 +517,22 @@ export function cartFitsRequest(
     if (parsed.spiceMin != null && (item.spice_level ?? 0) < parsed.spiceMin) return false;
     if (parsed.spiceMax != null && (item.spice_level ?? 99) > parsed.spiceMax) return false;
     if (parsed.dish && !dishNameMatches(item.name, parsed.dish)) return false;
-    if ((user.diet === "veg" || parsed.normalized.toLowerCase().includes("vegetarian")) && item.veg_type && item.veg_type !== "veg") {
+    if ((user.diet === "veg" || parsed.requestedDiet === "veg") && item.veg_type && item.veg_type !== "veg") {
       return false;
     }
-    const allergens = (item.allergens ?? []).map((value) => value.toLowerCase());
-    if (user.allergens.some((allergen) => allergens.includes(allergen.toLowerCase()))) return false;
+    if (parsed.wantsNonVeg && item.veg_type && item.veg_type !== "nonveg") {
+      return false;
+    }
+    if (
+      !dishSafeForUser(user, {
+        name: item.name,
+        veg_type: item.veg_type ?? "veg",
+        jain_friendly: item.jain_friendly === true,
+        allergens: item.allergens ?? [],
+      })
+    ) {
+      return false;
+    }
   }
   return true;
 }

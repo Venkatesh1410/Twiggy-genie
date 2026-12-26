@@ -23,7 +23,7 @@ import {
 } from "@/components/genie/api";
 import { AuthPanel } from "@/components/genie/auth-panel";
 import { CartPanel } from "@/components/genie/cart-panel";
-import { ChatPanel } from "@/components/genie/chat-panel";
+import { ChatPanel, isRefusalReply } from "@/components/genie/chat-panel";
 import { MenuBrowser } from "@/components/genie/menu-browser";
 import { PreviewCard } from "@/components/genie/preview-card";
 import { ProfilePanel } from "@/components/genie/profile-panel";
@@ -38,7 +38,66 @@ import type {
   UserProfile,
 } from "@/components/genie/types";
 import { RestaurantStage } from "@/components/restaurant/stage";
+import { TableFigure } from "@/components/restaurant/table-figure";
 import { moodFromProfile } from "@/components/restaurant/themes";
+
+type TableFigureState =
+  | "idle"
+  | "listening"
+  | "searching"
+  | "cooking"
+  | "plating"
+  | "waiting"
+  | "refused"
+  | "sending"
+  | "delivered";
+
+function tableCaption(state: TableFigureState) {
+  switch (state) {
+    case "listening":
+      return "Listening at the table";
+    case "searching":
+      return "Searching the kitchens";
+    case "cooking":
+      return "Kitchen is cooking";
+    case "plating":
+      return "Plating the dish";
+    case "waiting":
+      return "Waiting for your Yes";
+    case "refused":
+      return "Request refused";
+    case "sending":
+      return "Out for delivery";
+    case "delivered":
+      return "Delivered";
+    default:
+      return "Table is quiet";
+  }
+}
+
+function tableStateFromUi(input: {
+  signedIn: boolean;
+  sessionReady: boolean;
+  chatBusy: boolean;
+  chatPhase: "searching" | "cooking" | "plating" | null;
+  cartBusy: boolean;
+  cartCount: number;
+  previewOpen: boolean;
+  orderStatus?: string;
+  lastReply: string | null;
+}): TableFigureState {
+  if (input.lastReply && isRefusalReply(input.lastReply) && !input.chatBusy) return "refused";
+  if (input.chatBusy) return input.chatPhase ?? "searching";
+  if (input.previewOpen) return "waiting";
+  const status = input.orderStatus?.toUpperCase();
+  if (status === "OUT_FOR_DELIVERY") return "sending";
+  if (status === "PREPARING" || status === "PLACED" || status === "ACCEPTED") return "cooking";
+  if (status === "DELIVERED" && input.cartCount === 0) return "delivered";
+  if (input.cartBusy && input.cartCount > 0) return "plating";
+  if (input.cartCount > 0) return "plating";
+  if (input.signedIn && input.sessionReady) return "listening";
+  return "idle";
+}
 
 export function TwiggyApp() {
   const [scene, setScene] = useState<SceneId>("street");
@@ -55,6 +114,9 @@ export function TwiggyApp() {
   const [order, setOrder] = useState<OrderState | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [chatPhase, setChatPhase] = useState<"searching" | "cooking" | "plating" | null>(null);
+  const [lastGenieReply, setLastGenieReply] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
@@ -191,6 +253,8 @@ export function TwiggyApp() {
     setCart({ items: [] });
     setPreview(null);
     setOrder(null);
+    setLastGenieReply(null);
+    setChatBusy(false);
   }
 
   async function changeQuantity(item: CartItem, quantity: number) {
@@ -301,6 +365,18 @@ export function TwiggyApp() {
     [cart.items],
   );
 
+  const tableState = tableStateFromUi({
+    signedIn,
+    sessionReady,
+    chatBusy,
+    chatPhase,
+    cartBusy: busy,
+    cartCount,
+    previewOpen: Boolean(preview),
+    orderStatus: order?.status,
+    lastReply: lastGenieReply,
+  });
+
   const cartPanel = (
     <CartPanel
       cart={cart}
@@ -308,6 +384,7 @@ export function TwiggyApp() {
       stale={cartStale}
       loading={cartLoading || (signedIn && !sessionReady)}
       busy={busy}
+      refused={Boolean(lastGenieReply && isRefusalReply(lastGenieReply))}
       onRefresh={() => void refreshCart()}
       onQuantity={(item, quantity) => void changeQuantity(item, quantity)}
       onRemove={(item) => void removeItem(item)}
@@ -344,7 +421,13 @@ export function TwiggyApp() {
       className="twiggy-shell relative min-h-dvh overflow-x-hidden"
       data-mood={mood}
       data-scene={scene}
+      data-table-state={scene === "table" ? tableState : undefined}
       onTouchStart={(event) => {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("form, [data-slot=card], input, textarea, select, button, a, [data-slot=sheet-content], [data-slot=dialog-content]")) {
+          touchStartY.current = null;
+          return;
+        }
         touchStartY.current = event.changedTouches[0]?.clientY ?? null;
       }}
       onTouchEnd={(event) => {
@@ -478,8 +561,20 @@ export function TwiggyApp() {
         </main>
       ) : (
         <main className="twiggy-table-main mx-auto grid w-full max-w-6xl gap-4 px-4 pb-10 md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)]">
+          <div className="md:col-span-2">
+            <TableFigure state={tableState} reducedMotion={reducedMotion} />
+            <p className="twiggy-kicker mt-2" role="status">
+              {tableCaption(tableState)}
+            </p>
+          </div>
           <div className="grid min-w-0 gap-4">
             {sessionBanner}
+            {tableState === "refused" ? (
+              <p className="twiggy-alert px-3 py-2 text-sm" role="status">
+                Genie refused this request. The table is holding, and the cart was left unchanged.
+                Ask for a dish that fits the saved profile, or update the profile.
+              </p>
+            ) : null}
             {!sessionReady ? (
               <p className="twiggy-panel px-4 py-3 text-sm" role="status">
                 Loading your table session…
@@ -515,7 +610,17 @@ export function TwiggyApp() {
               <TabsContent value="chat">
                 <ChatPanel
                   disabled={!signedIn || !sessionReady}
+                  onBusyChange={(next) => {
+                    setChatBusy(next);
+                    if (!next) setChatPhase(null);
+                  }}
+                  onPhaseChange={setChatPhase}
+                  onGenieReply={(text) => {
+                    setLastGenieReply(text);
+                    if (isRefusalReply(text)) setPreview(null);
+                  }}
                   onUserMessage={(text) => {
+                    setLastGenieReply(null);
                     if (/\bspicy\b/i.test(text)) {
                       moodTouched.current = true;
                       setMood("spicy");
@@ -552,7 +657,7 @@ export function TwiggyApp() {
               </TabsContent>
             </Tabs>
             </div>
-            {order ? (
+            {order && !(order.status === "DELIVERED" && (cartCount > 0 || preview)) ? (
               <div className="max-md:order-3">
                 <TrackingPanel
                   order={order}

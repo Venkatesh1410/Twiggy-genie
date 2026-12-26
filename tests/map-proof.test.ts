@@ -152,9 +152,11 @@ describe("Twiggy map proof", { timeout: 120000 }, () => {
       user,
       message: "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
     });
-    assert.match(turn.text, /Road lookup was unavailable/);
     assert.match(turn.text, /scored ETA/i);
+    assert.doesNotMatch(turn.text, /OpenRouteService|Road lookup was unavailable|Kitchen \d+ min/);
     const cart = await commerce.getCart(user);
+    assert.equal(cart.map_proof?.road_lookup_available, false);
+    assert.equal(cart.map_proof?.scored_eta_minutes, cart.eta_minutes);
     assert.ok((cart.eta_minutes ?? 99) <= 30);
 
     mapProof.setMapProofFetch(null);
@@ -204,12 +206,8 @@ describe("Twiggy map proof", { timeout: 120000 }, () => {
       cart.map_proof?.expected_delivery_minutes,
       (cart.map_proof?.prep_minutes ?? 0) + 10,
     );
-    assert.match(turn.text, new RegExp(`Kitchen ${cart.map_proof?.prep_minutes} min`));
-    assert.match(turn.text, /Road 4\.1 km, 10 min/);
-    assert.match(turn.text, new RegExp(`Expected delivery ${cart.map_proof?.expected_delivery_minutes} min`));
-    assert.match(turn.text, new RegExp(`Scored ETA ${cart.map_proof?.scored_eta_minutes} min`));
-    assert.match(turn.text, /OpenRouteService on OpenStreetMap roads/);
-    assert.match(turn.text, /not live traffic/);
+    assert.match(turn.text, new RegExp(`scored ETA ${cart.map_proof?.scored_eta_minutes} min`, "i"));
+    assert.doesNotMatch(turn.text, /OpenRouteService|Road 4\.1 km|Kitchen \d+ min/);
     assert.ok((cart.eta_minutes ?? 99) <= 30);
 
     mapProof.setMapProofFetch(null);

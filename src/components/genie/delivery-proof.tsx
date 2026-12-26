@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+import { AllergenChips, Rupee, VegMark } from "@/components/genie/dish-meta";
 import type { MapProof } from "@/lib/map-proof-types";
 
 function pinLabel(pin: { lat: number; lng: number }): string {
@@ -9,9 +11,11 @@ function pinLabel(pin: { lat: number; lng: number }): string {
 export function DeliveryProof({
   proof,
   fallbackEta,
+  compact = false,
 }: {
   proof?: MapProof | null;
   fallbackEta?: number | null;
+  compact?: boolean;
 }) {
   if (!proof) {
     return (
@@ -33,26 +37,32 @@ export function DeliveryProof({
   return (
     <section className="twiggy-map-proof" aria-label="Map proof">
       <p className="twiggy-map-proof-kicker">Map proof</p>
-      <p className="font-heading text-2xl leading-tight">
-        Expected delivery {proof.expected_delivery_minutes} min
-      </p>
+      {compact ? null : (
+        <p className="font-heading text-2xl leading-tight">
+          Expected delivery {proof.expected_delivery_minutes} min
+        </p>
+      )}
       <dl className="twiggy-map-proof-grid">
-        <div>
-          <dt>Kitchen time</dt>
-          <dd>{proof.prep_minutes} min</dd>
-        </div>
-        <div>
-          <dt>Road distance</dt>
-          <dd>{lookupOk ? `${proof.road_km} km` : "Unavailable"}</dd>
-        </div>
-        <div>
-          <dt>Road minutes</dt>
-          <dd>{lookupOk ? `${proof.road_minutes} min` : "Unavailable"}</dd>
-        </div>
-        <div>
-          <dt>Scored ETA</dt>
-          <dd>{proof.scored_eta_minutes} min</dd>
-        </div>
+        {compact ? null : (
+          <>
+            <div>
+              <dt>Kitchen time</dt>
+              <dd>{proof.prep_minutes} min</dd>
+            </div>
+            <div>
+              <dt>Road km</dt>
+              <dd>{lookupOk ? `${proof.road_km} km` : "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Road minutes</dt>
+              <dd>{lookupOk ? `${proof.road_minutes} min` : "Unavailable"}</dd>
+            </div>
+            <div>
+              <dt>Scored ETA</dt>
+              <dd>{proof.scored_eta_minutes} min</dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>Restaurant pin</dt>
           <dd>
@@ -71,8 +81,8 @@ export function DeliveryProof({
         </p>
       ) : (
         <p className="text-sm">
-          The road lookup was unavailable. Expected delivery stays on the scored ETA of{" "}
-          {proof.scored_eta_minutes} min.
+          The road lookup was unavailable. Scored ETA {proof.scored_eta_minutes} min stays on this
+          card. This is not live traffic.
         </p>
       )}
       {proof.osm_proof_url ? (
@@ -88,5 +98,116 @@ export function DeliveryProof({
         <p className="text-sm">OpenStreetMap proof link is not available for these pins.</p>
       )}
     </section>
+  );
+}
+
+export function DishCard({
+  name,
+  restaurant,
+  price,
+  quantity,
+  vegType,
+  allergens,
+  proof,
+  fallbackEta,
+  children,
+}: {
+  name: string;
+  restaurant?: string | null;
+  price?: number;
+  quantity?: number;
+  vegType?: string;
+  allergens?: string[];
+  proof?: MapProof | null;
+  fallbackEta?: number | null;
+  children?: ReactNode;
+}) {
+  const kitchen =
+    proof && typeof proof.prep_minutes === "number" ? `${proof.prep_minutes} min` : "Not on this ticket yet";
+  const lookupOk = Boolean(
+    proof?.road_lookup_available && proof.road_km != null && proof.road_minutes != null,
+  );
+  const scored =
+    proof && typeof proof.scored_eta_minutes === "number"
+      ? `${proof.scored_eta_minutes} min`
+      : typeof fallbackEta === "number"
+        ? `${fallbackEta} min`
+        : "Still being scored";
+  const expected =
+    proof && typeof proof.expected_delivery_minutes === "number"
+      ? `${proof.expected_delivery_minutes} min`
+      : scored;
+
+  return (
+    <article className="twiggy-dish-card grid gap-3 border border-[#A7793D]/30 p-3">
+      <p className="twiggy-kicker">Dish card</p>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="font-heading text-xl leading-tight">
+            {typeof quantity === "number" && quantity > 1 ? `${quantity} × ` : ""}
+            {name}
+          </p>
+          <p className="text-sm text-muted-foreground">
+            {restaurant?.trim() ? restaurant : "Restaurant on the ticket"}
+          </p>
+        </div>
+        <p className="font-medium">
+          <Rupee
+            value={
+              typeof price === "number" && typeof quantity === "number" ? price * quantity : price
+            }
+          />
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <VegMark vegType={vegType} />
+        <AllergenChips allergens={allergens} />
+      </div>
+      <dl className="twiggy-map-proof-grid">
+        <div>
+          <dt>Price</dt>
+          <dd>
+            <Rupee value={price} />
+            {typeof quantity === "number" ? ` · qty ${quantity}` : ""}
+          </dd>
+        </div>
+        <div>
+          <dt>Diet</dt>
+          <dd>
+            <VegMark vegType={vegType} />
+          </dd>
+        </div>
+        <div>
+          <dt>Allergens</dt>
+          <dd>
+            {allergens && allergens.length > 0
+              ? allergens.map((item) => item.replace("_", " ")).join(", ")
+              : "No listed allergens"}
+          </dd>
+        </div>
+        <div>
+          <dt>Kitchen time</dt>
+          <dd>{kitchen}</dd>
+        </div>
+        <div>
+          <dt>Road km</dt>
+          <dd>{lookupOk ? `${proof?.road_km} km` : proof ? "Unavailable" : "Waiting on the map"}</dd>
+        </div>
+        <div>
+          <dt>Road minutes</dt>
+          <dd>{lookupOk ? `${proof?.road_minutes} min` : proof ? "Unavailable" : "Waiting on the map"}</dd>
+        </div>
+        <div>
+          <dt>Expected delivery</dt>
+          <dd>{expected}</dd>
+        </div>
+        <div>
+          <dt>Scored ETA</dt>
+          <dd>{scored}</dd>
+        </div>
+      </dl>
+      {children}
+      <DeliveryProof proof={proof} fallbackEta={fallbackEta} compact />
+    </article>
   );
 }

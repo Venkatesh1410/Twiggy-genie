@@ -9,11 +9,11 @@ import {
   isYesBut,
   mergeConstraints,
   parseRequest,
+  profileConflict,
   shouldAskClarifyingQuestion,
 } from "./genie-policy";
 import { estimateGroqCostUsd, llmEnabled, runLlmTurn, type LlmUsage } from "./genie-llm";
 import { answerStatusQuestion, emitTool, previewAndWait, runDeterministicPlanner } from "./genie-planner";
-import { asMapProof, formatDeliveryProof } from "./map-proof-types";
 import { loadGenieSession, saveGenieSession, type GenieSession } from "./genie-session";
 import { GenieMcpSession } from "./genie-tools";
 import type { UserProfile } from "./types";
@@ -48,8 +48,7 @@ async function placeStoredOrder(
   const order = placed.data.order as
     | { id?: string; total?: number; eta_minutes?: number; map_proof?: unknown }
     | undefined;
-  const proof = formatDeliveryProof(asMapProof(order?.map_proof));
-  return `Order ${order?.id ?? ""} is placed. Total ₹${order?.total ?? "?"}, scored ETA ${order?.eta_minutes ?? "?"} minutes. ${proof}`.trim();
+  return `Order ${order?.id ?? ""} is placed. Total ₹${order?.total ?? "?"}, scored ETA ${order?.eta_minutes ?? "?"} min.`.trim();
 }
 
 export async function runGenieTurn(input: {
@@ -100,6 +99,10 @@ export async function runGenieTurn(input: {
       const answered = await answerStatusQuestion({ mcp, emit: countingEmit, cart, user: input.user });
       text = answered.text;
       // Status questions must not search, replace the cart, or drop a pending yes.
+    } else if (profileConflict(parseRequest(input.message, input.user), input.user).conflict) {
+      const conflict = profileConflict(parseRequest(input.message, input.user), input.user);
+      text = conflict.conflict ? conflict.reply : "";
+      // Saved profile wins. Do not search, add, remove, or preview.
     } else if (isYesBut(input.message) || (session.awaiting && !isPlainYes(input.message))) {
       const parsed = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
       if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest) {
@@ -242,7 +245,8 @@ export async function runGenieTurn(input: {
 
     const rawParsed = parseRequest(input.message, input.user);
     const latest = mergeConstraints(rawParsed, session.constraints);
-    if (rawParsed.wantsStatus || isStatusQuestion(input.message)) {
+    const conflicted = profileConflict(rawParsed, input.user).conflict;
+    if (rawParsed.wantsStatus || isStatusQuestion(input.message) || conflicted) {
       // Keep the saved spicy, diet, allergen, budget, and ETA limits.
     } else if (!rawParsed.wantsBetter && !rawParsed.wantsSummary && !rawParsed.wantsBest) {
       if (hasFreshConstraints(rawParsed) || !session.constraints) {
@@ -257,7 +261,7 @@ export async function runGenieTurn(input: {
         spiceMax: latest.spiceMax,
       };
     }
-    text = withDeliveryProof(text, session.preview, await getCart(input.user));
+    text = shortenReply(text);
     session.messages.push({ role: "user", content: input.message });
     session.messages.push({ role: "assistant", content: text });
     session.last_question = text.includes("?") ? text : session.last_question;
@@ -273,7 +277,7 @@ export async function runGenieTurn(input: {
       awaiting: session.awaiting,
       model,
       fallback,
-      cost_usd: usage.total_tokens ? estimateGroqCostUsd(usage, model) : 0,
+      cost_usd: usage.total_tokens ? estimateGroqCostUsd(usage) : 0,
     });
 
     return {
@@ -284,7 +288,7 @@ export async function runGenieTurn(input: {
       placed,
       model,
       usage,
-      cost_usd: usage.total_tokens ? estimateGroqCostUsd(usage, model) : 0,
+      cost_usd: usage.total_tokens ? estimateGroqCostUsd(usage) : 0,
       fallback,
     };
   } finally {
@@ -351,19 +355,18 @@ async function syncPreviewFromTools(
   session.awaiting = previewed.awaiting;
 }
 
-function withDeliveryProof(
-  text: string,
-  preview: Record<string, unknown> | null,
-  cart: { map_proof?: unknown; eta_minutes?: number | null; items?: unknown[]; item_count?: number },
-): string {
-  if (/OpenRouteService|Road lookup was unavailable/.test(text)) return text;
-  const cartEmpty = (cart.item_count ?? cart.items?.length ?? 0) === 0;
-  if (cartEmpty) return text;
-  const proof = asMapProof(preview?.map_proof) ?? asMapProof(cart.map_proof);
-  const sentence = formatDeliveryProof(proof);
-  if (!sentence) return text;
-  if (!preview && cart.map_proof == null) return text;
-  return `${text} ${sentence}`.replace(/\s+/g, " ").trim();
+function shortenReply(text: string): string {
+  const cleaned = text
+    .replace(/\s*Kitchen \d+ min\.\s*/g, " ")
+    .replace(/\s*Road [\d.]+ km, \d+ min from OpenRouteService on OpenStreetMap roads, not live traffic\.\s*/g, " ")
+    .replace(/\s*Road lookup was unavailable\.\s*/g, " ")
+    .replace(/\s*Expected delivery(?: uses scored ETA)? \d+ min\.\s*/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const sentences = cleaned.split(/(?<=[.!?])\s+/).filter(Boolean);
+  if (sentences.length <= 2) return cleaned;
+  if (cleaned.includes("?")) return cleaned;
+  return sentences.slice(0, 2).join(" ");
 }
 
 function chunkText(text: string): string[] {

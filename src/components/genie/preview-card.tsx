@@ -2,8 +2,8 @@
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { DeliveryProof } from "@/components/genie/delivery-proof";
-import { AllergenChips, Rupee, VegMark } from "@/components/genie/dish-meta";
+import { DishCard } from "@/components/genie/delivery-proof";
+import { Rupee } from "@/components/genie/dish-meta";
 import type { PreviewState } from "@/components/genie/types";
 
 export function PreviewCard({
@@ -23,6 +23,13 @@ export function PreviewCard({
   onDismiss: () => void;
   onRepreview: () => void;
 }) {
+  const lookupFailed = Boolean(
+    preview.map_proof &&
+      (!preview.map_proof.road_lookup_available ||
+        preview.map_proof.road_km == null ||
+        preview.map_proof.road_minutes == null),
+  );
+
   return (
     <Card className="twiggy-preview twiggy-panel bg-card">
       <CardHeader>
@@ -39,36 +46,56 @@ export function PreviewCard({
             Confirm the high-value total, then preview again to receive a confirmation id.
           </p>
         )}
-        {preview.restaurant_name ? (
-          <p className="text-sm">{preview.restaurant_name}</p>
-        ) : null}
-        <ul className="grid gap-3">
-          {preview.items.map((item) => (
-            <li key={item.id} className="grid gap-1 border-b border-[#A7793D]/20 pb-2 text-sm">
-              <div className="flex justify-between gap-2">
-                <span className="font-heading text-xl leading-tight">
-                  {item.quantity} × {item.name}
-                </span>
-                <Rupee value={item.price} />
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <VegMark vegType={item.veg_type} />
-                <AllergenChips allergens={item.allergens} />
-              </div>
-            </li>
-          ))}
-        </ul>
+        {preview.items.length === 0 ? (
+          <p className="text-sm">
+            This preview has no dishes. Keep editing, fill the cart, and preview again.
+          </p>
+        ) : (
+          <ul className="grid gap-3">
+            {preview.items.map((item) => (
+              <li key={item.id}>
+                <DishCard
+                  name={item.name}
+                  restaurant={item.restaurant_name ?? preview.restaurant_name}
+                  price={item.price}
+                  quantity={item.quantity}
+                  vegType={item.veg_type}
+                  allergens={item.allergens}
+                  proof={preview.map_proof}
+                  fallbackEta={preview.eta}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="flex items-end justify-between gap-3 text-sm">
           <span>
-            Total <strong className="font-heading text-2xl"><Rupee value={preview.total} /></strong>
+            Total{" "}
+            <strong className="font-heading text-2xl">
+              <Rupee value={preview.total} />
+            </strong>
           </span>
-          {preview.map_proof ? (
+          {lookupFailed && preview.map_proof ? (
+            <span>Scored ETA {preview.map_proof.scored_eta_minutes} min</span>
+          ) : preview.map_proof ? (
             <span>Expected delivery {preview.map_proof.expected_delivery_minutes} min</span>
           ) : typeof preview.eta === "number" ? (
             <span>Scored ETA {preview.eta} min</span>
-          ) : null}
+          ) : (
+            <span>ETA is still being scored</span>
+          )}
         </p>
-        <DeliveryProof proof={preview.map_proof} fallbackEta={preview.eta} />
+        {lookupFailed ? (
+          <p className="text-sm">
+            The road lookup was unavailable. The dish card keeps the scored ETA. This is not live
+            traffic.
+          </p>
+        ) : !preview.map_proof ? (
+          <p className="text-sm">
+            Map proof is not on this preview yet. The scored ETA stays until the pins and road lookup
+            return.
+          </p>
+        ) : null}
         {preview.high_value ? (
           <label className="flex items-start gap-2 text-sm">
             <input
@@ -108,7 +135,8 @@ export function PreviewCard({
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Press Yes, or type a plain yes in the next Genie message. “yes but make it two” edits the cart and does not place.
+          Press Yes, or type a plain yes in the next Genie message. “yes but make it two” edits the
+          cart and does not place.
         </p>
       </CardContent>
     </Card>
