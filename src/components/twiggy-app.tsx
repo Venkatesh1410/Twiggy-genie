@@ -77,7 +77,6 @@ export function TwiggyApp() {
   const signedIn = Boolean(user);
 
   const refreshCart = useCallback(async () => {
-    if (!getStoredToken()) return;
     setCartLoading(true);
     try {
       const body = await api("/api/cart");
@@ -93,7 +92,6 @@ export function TwiggyApp() {
   }, []);
 
   const refreshLatestOrder = useCallback(async () => {
-    if (!getStoredToken()) return;
     try {
       const body = (await api("/api/orders")) as { orders?: unknown[] };
       const latest = Array.isArray(body.orders) ? body.orders[0] : null;

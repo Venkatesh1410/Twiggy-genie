@@ -20,6 +20,7 @@ import {
 import { estimateGroqCostUsd, llmEnabled, runLlmTurn, type LlmUsage } from "./genie-llm";
 import {
   answerStatusQuestion,
+  catalogueDishFromMessage,
   catalogueMissReply,
   emitTool,
   pendingConfirmationReply,
@@ -101,7 +102,7 @@ export async function runGenieTurn(input: {
     await mcp.open();
     const cartResult = await mcp.call("view_cart", {});
     const cart = cartResult.cart ?? (await getCart(input.user));
-    const openingParsed = parseRequest(input.message, input.user);
+    const openingParsed = await parseTurn(input.message, input.user);
     const catalogueMiss =
       !isPlainYes(input.message) &&
       !isStatusQuestion(input.message) &&
@@ -128,8 +129,8 @@ export async function runGenieTurn(input: {
       const answered = await answerStatusQuestion({ mcp, emit: countingEmit, cart, user: input.user });
       text = answered.text;
       // Status questions must not search, replace the cart, or drop a pending yes.
-    } else if (profileConflict(parseRequest(input.message, input.user), input.user).conflict) {
-      const conflict = profileConflict(parseRequest(input.message, input.user), input.user);
+    } else if (profileConflict(openingParsed, input.user).conflict) {
+      const conflict = profileConflict(openingParsed, input.user);
       text = conflict.conflict ? conflict.reply : "";
       // Saved profile wins. Do not search, add, remove, or preview.
     } else if (
@@ -143,27 +144,32 @@ export async function runGenieTurn(input: {
     } else if (catalogueMiss) {
       text = catalogueMiss;
       // Missing catalogue dishes or restaurants do not change the cart.
-    } else if (
-      !session.awaiting &&
-      (isUsualRequest(normalizeMessage(input.message)) || isSuggestionRequest(normalizeMessage(input.message)))
-    ) {
-      if (isUsualRequest(normalizeMessage(input.message))) {
-        const filled = await fillRememberedBasket({
-          user: input.user,
-          message: input.message,
-          mcp,
-          emit: countingEmit,
-        });
-        text = filled.text;
-        session.preview = filled.preview;
-        session.confirmation_id = filled.confirmation_id;
-        session.awaiting = filled.awaiting;
-      } else {
-        const suggestions = await suggestDishes(input.user);
-        text = suggestionReply(suggestions);
+    } else if (isUsualRequest(normalizeMessage(input.message))) {
+      const filled = await fillRememberedBasket({
+        user: input.user,
+        message: input.message,
+        mcp,
+        emit: countingEmit,
+      });
+      text = filled.text;
+      session.preview = filled.preview;
+      session.confirmation_id = filled.confirmation_id;
+      session.awaiting = filled.awaiting;
+      if (!filled.awaiting) {
+        const live = await getCart(input.user);
+        if (live.items.length > 0) {
+          const previewed = await previewAndWait(mcp, countingEmit, false);
+          session.preview = previewed.preview;
+          session.confirmation_id = (previewed.preview.confirmation_id as string | null) ?? null;
+          session.awaiting = previewed.awaiting;
+          text = `${filled.text} ${pendingConfirmationReply(live, input.user, session.preview, session.awaiting)}`;
+        }
       }
+    } else if (!session.awaiting && isSuggestionRequest(normalizeMessage(input.message))) {
+      const suggestions = await suggestDishes(input.user);
+      text = suggestionReply(suggestions);
     } else if (isYesBut(input.message) || (session.awaiting && !isPlainYes(input.message))) {
-      const parsed = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
+      const parsed = mergeConstraints(await parseTurn(input.message, input.user), session.constraints);
       if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest) {
         const planned = await runDeterministicPlanner({
           user: input.user,
@@ -214,7 +220,7 @@ export async function runGenieTurn(input: {
         session.awaiting = planned.awaiting;
       }
     } else {
-      const parsed = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
+      const parsed = mergeConstraints(await parseTurn(input.message, input.user), session.constraints);
       const followUp = parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest;
       const ask = followUp
         ? ({ ask: false } as const)
@@ -249,7 +255,7 @@ export async function runGenieTurn(input: {
         model = llm.model;
         usage = llm.usage;
         fallback = llm.fallback;
-        const parsedNow = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
+        const parsedNow = mergeConstraints(await parseTurn(input.message, input.user), session.constraints);
         let liveCart = await getCart(input.user);
         if (!llm.fallback && !cartFitsRequest(liveCart, parsedNow, input.user)) {
           for (const item of liveCart.items) {
@@ -303,7 +309,7 @@ export async function runGenieTurn(input: {
       }
     }
 
-    const rawParsed = parseRequest(input.message, input.user);
+    const rawParsed = await parseTurn(input.message, input.user);
     const latest = mergeConstraints(rawParsed, session.constraints);
     const conflicted = profileConflict(rawParsed, input.user).conflict;
     if (
@@ -363,6 +369,14 @@ export async function runGenieTurn(input: {
   } finally {
     await mcp.close();
   }
+}
+
+async function parseTurn(message: string, user: UserProfile) {
+  const parsed = parseRequest(message, user);
+  if (!parsed.dish && !parsed.restaurantQuery && !parsed.wantsStatus) {
+    parsed.dish = await catalogueDishFromMessage(parsed.normalized);
+  }
+  return parsed;
 }
 
 async function usualOfferForVagueRequest(user: UserProfile, message: string): Promise<string | null> {
@@ -449,7 +463,7 @@ async function catalogueMissForTurn(
   message: string,
   user: UserProfile,
 ): Promise<string | null> {
-  const parsed = parseRequest(message, user);
+  const parsed = await parseTurn(message, user);
   if (!parsed.dish && !parsed.restaurantQuery) return null;
   if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest || parsed.wantsStatus) return null;
   return catalogueMissReply({ mcp, emit, parsed });

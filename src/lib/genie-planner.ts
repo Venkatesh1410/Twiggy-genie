@@ -301,6 +301,25 @@ async function restaurantInCatalogue(
   return asRestaurants(search.data).some((row) => row.name.trim().toLowerCase().includes(needle));
 }
 
+export async function catalogueDishFromMessage(message: string): Promise<string | null> {
+  let phrase = message.trim().toLowerCase().replace(/\s+/g, " ");
+  phrase = phrase.replace(/^please\s+/, "");
+  phrase = phrase.replace(/^(?:i want|want|order|get me|find me|need|have)\s+(?:a |an |some |the )?/, "");
+  phrase = phrase.replace(/\b(?:please|thanks|thank you)\b/g, "").replace(/[?!.,]+$/g, "").trim();
+  if (!phrase || phrase.length < 3 || phrase.split(" ").length > 5) return null;
+  if (
+    /\b(something|anything|usual|hungry|recommend|better|summar|cart|status|hello|hi|hey|yes|nice|good)\b/.test(
+      phrase,
+    )
+  ) {
+    return null;
+  }
+  const result = await query<{ name: string }>(`SELECT name FROM dishes WHERE LOWER(name) LIKE $1 LIMIT 40`, [
+    `%${phrase}%`,
+  ]);
+  return result.rows.some((row) => dishNameMatches(row.name, phrase)) ? phrase : null;
+}
+
 async function dishInCatalogue(dish: string): Promise<boolean> {
   const needle = dish.trim().toLowerCase();
   if (!needle) return false;
@@ -394,6 +413,9 @@ export async function runDeterministicPlanner(input: {
 }> {
   const { user, message, mcp, emit, cart } = input;
   const parsed = input.parsed ?? parseRequest(message, user);
+  if (!parsed.dish && !parsed.restaurantQuery && !parsed.wantsStatus) {
+    parsed.dish = await catalogueDishFromMessage(parsed.normalized);
+  }
 
   if (parsed.wantsStatus || isStatusQuestion(message)) {
     return answerStatusQuestion({ mcp, emit, cart, user });

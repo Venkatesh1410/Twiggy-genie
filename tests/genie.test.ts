@@ -844,6 +844,41 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.equal(orders.length, 2);
   });
 
+  test("my usual replaces a pending confirmation and still waits for yes", async () => {
+    const { user } = await freshUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 });
+    const checkout = await import("../src/lib/checkout");
+    for (let i = 0; i < 2; i += 1) {
+      await commerce.addToCart(user, { dish_id: "D0001", quantity: 1 });
+      const preview = await checkout.previewOrder(user);
+      await checkout.placeOrder(user, { confirmation_id: preview.confirmation_id });
+    }
+    const pending = await genie.runGenieTurn({ user, message: "idli" });
+    assert.ok(pending.confirmation_id);
+    const before = await commerce.getCart(user);
+    assert.notEqual(before.items[0]?.dish_id, "D0001");
+
+    const turn = await genie.runGenieTurn({ user, message: "my usual" });
+    assert.equal(turn.placed, false);
+    assert.ok(turn.confirmation_id);
+    assert.notEqual(turn.confirmation_id, pending.confirmation_id);
+    assert.match(turn.text, /usual/i);
+    assert.match(turn.text, /Reply yes to place/);
+    const cart = await commerce.getCart(user);
+    assert.equal(cart.items[0]?.dish_id, "D0001");
+    assert.equal((await commerce.listOrders(user)).length, 2);
+  });
+
+  test("a bare catalogue dish name fills the cart and waits for yes", async () => {
+    const { user } = await freshUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 400 });
+    const turn = await genie.runGenieTurn({ user, message: "pani puri" });
+    assert.equal(turn.placed, false);
+    assert.ok(turn.confirmation_id);
+    assert.match(turn.text, /Reply yes to place/);
+    const cart = await commerce.getCart(user);
+    assert.match(cart.items[0]?.name ?? "", /pani puri/i);
+    assert.equal((await commerce.listOrders(user)).length, 0);
+  });
+
   test("hungry offers time-of-day dishes and does not fill the cart", async () => {
     const { user } = await freshUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 400 });
     const turn = await genie.runGenieTurn({ user, message: "I'm hungry" });
