@@ -166,6 +166,9 @@ export async function runGenieTurn(input: {
         session.confirmation_id = null;
         session.preview = null;
       } else if (llmEnabled()) {
+        for (const item of cart.items) {
+          await mcp.call("remove_from_cart", { dish_id: item.dish_id });
+        }
         const llm = await runSafeLlm(input.user, session, input.message, mcp, countingEmit, true);
         text = llm.text;
         model = llm.model;

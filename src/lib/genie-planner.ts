@@ -394,6 +394,9 @@ export async function runDeterministicPlanner(input: {
     };
   }
 
+  for (const item of cart.items) {
+    await emitTool(mcp, emit, "remove_from_cart", { dish_id: item.dish_id });
+  }
   const added = await emitTool(mcp, emit, "add_to_cart", {
     dish_id: choice.dish_id,
     quantity,

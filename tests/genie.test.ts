@@ -211,6 +211,26 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.equal(orders[0]?.items[0]?.quantity, 1);
   });
 
+  test("a new spicy request replaces a leftover cart instead of stacking", async () => {
+    const { user } = await freshUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 400,
+    });
+    await commerce.addToCart(user, { dish_id: "D2114", quantity: 1 });
+    const turn = await genie.runGenieTurn({
+      user,
+      message: "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+    });
+    assert.equal(turn.placed, false);
+    const cart = await commerce.getCart(user);
+    assert.equal(cart.items.length, 1);
+    assert.equal(cart.items[0]?.quantity, 1);
+    assert.ok((cart.total ?? 0) <= 300);
+    assert.match(turn.text, /Reply yes to place/);
+  });
+
   test("gluten-free Jain stores a safe dish", async () => {
     const { user } = await freshUser({
       diet: "jain",

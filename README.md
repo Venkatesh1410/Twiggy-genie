@@ -177,8 +177,8 @@ Genie does not call the public URL. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 These numbers were measured on 2026-12-26 from `docs/eval-results.json`.
 
-Date: 2026-12-26T06:48:30.163Z  
-Commit recorded in the eval file: `1928699`  
+Date: 2026-12-26T06:59:01.724Z  
+Commit recorded in the eval file: `0002c0a` plus the leftover-cart replacement fix  
 Model: `deterministic-planner`  
 Fallback: `true`  
 Base URL at run time: `http://127.0.0.1:43147`
@@ -188,7 +188,7 @@ Base URL at run time: `http://127.0.0.1:43147`
 | Task success | 45/45 = 1.00 |
 | Constraint violations | 0 |
 | Average tool calls | 3.91 |
-| Average latency | 4523.6 ms |
+| Average latency | 4505.2 ms |
 | Cost | $0 |
 
 The judge reads `GET /api/cart` and `GET /api/orders`. These are planner numbers. Groq numbers were not measured because `GROQ_API_KEY` was unset. Latency is higher than the older local PGlite run because this eval talked to Neon. Full notes: [docs/EVAL.md](docs/EVAL.md).
@@ -198,6 +198,8 @@ The judge reads `GET /api/cart` and `GET /api/orders`. These are planner numbers
 Before commit `fc24abf`, `better option` was parsed as a new request. The cart was already full, so Genie acted without the earlier spicy, ₹300, peanut, vegetarian, and 30-minute limits.
 
 Fix in `fc24abf`: save those constraints on `genie_sessions`, merge them on follow-up, keep spice at 3 or higher, and do not raise quantity. After the spicy request, `better option` stored a spicy vegetarian dish under ₹300, and `summarize and tell the best option` kept quantity 1.
+
+A later live demo login found a leftover cart. The same spicy request then stacked quantity 1 to quantity 2 and the total became ₹544, over the ₹300 limit. A new order request now clears the leftover cart before it adds the new dish.
 
 Git does not contain a 44/45 eval artifact. Every committed `docs/eval-results.json` is 45/45. The quantity parser already refuses to treat `300` as a dish count.
 
