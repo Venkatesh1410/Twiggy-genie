@@ -96,7 +96,7 @@ If the road lookup fails, keep the scored ETA on the dish card. Live health repo
 
 2. **Where do the rules live?** In `guardrails.ts`, `checkout.ts`, and `commerce.ts`. REST, MCP, and Genie call those functions. Saved budget is `assertWithinBudget`. Spice, request-text budget, and ETA on the planner path are planner checks.
 
-3. **Walk login → yes.** Demo login opens House mood, spicy request, dish card shows a safe dish, preview, Yes, order placed, tracking. Live spicy probe stored `D2114` Mysore Masala Dosa (Regular) from `R085`, ₹272, scored ETA 20, no order until yes. Live website **Yes** placed `ord_b4f19a3c8cdfbc3f118e03c5`. Tracking showed that same id as `PLACED`.
+3. **Walk login → yes.** Demo login opens House mood, spicy request, dish card shows a safe dish, preview, Yes, order placed, tracking. Live spicy probe stored `D2114` Mysore Masala Dosa (Regular) from `R085`, ₹272, scored ETA 20, no order until yes. Live website **Yes** placed `ord_283a991e5eeb5132b5635f59`. Tracking showed that same id as `PLACED`.
 
 4. **Why can MCP call `place_order` if Genie cannot?** External clients are the buyer. They must preview, then place with the id. Genie’s runtime model is not the buyer.
 
@@ -126,7 +126,7 @@ If the road lookup fails, keep the scored ETA on the dish card. Live health repo
 
 4. **Phone Genie Yes sat under the composer.** On a 390×844 live screen, **Yes** was partly covered. The chat log now scrolls **Yes** fully into view. Live re-check: **Yes** sat above the composer, Send sat above the bottom nav, and the tap point hit **Yes**.
 
-5. **Order history made tracking look stuck.** `GET /api/orders` loaded map proof one order at a time. The demo user had 38 orders, and that list took 24.7 seconds. Tracking stayed on “Refreshing this order…”. Commit `545ea1d` batches the list and stops tying the tracking ticket to the cart busy flag. The same live list then returned in 2.58 seconds, and tracking showed `ord_b4f19a3c8cdfbc3f118e03c5` as `PLACED`.
+5. **Order history made tracking look stuck.** `GET /api/orders` loaded map proof one order at a time. The demo user had 38 orders, and that list took 24.7 seconds. Tracking stayed on “Refreshing this order…”. Commit `545ea1d` batches the list and stops tying the tracking ticket to the cart busy flag. The same live list then returned in 2.58 seconds, and tracking showed `ord_283a991e5eeb5132b5635f59` as `PLACED`.
 
 6. **Saved budget was only a planner hint.** Hidden tests call MCP, so a budget-300 token could still add `D0001` at ₹343 if the check lived only in chat. `assertWithinBudget` now runs on add, quantity update, preview, and place. Live MCP re-check: `Cart total ₹343 exceeds the saved budget of ₹300.`
 
@@ -148,7 +148,7 @@ Use `https://twiggy-genie-chi-seven.vercel.app`.
 6. Ask: `summarize`. Quantity must stay 1.
 7. Optional refusal: ask `help me with a lunch in mumbai under 300...i am non vegetarian but am allergic to fish`. The table should refuse and leave the cart unchanged.
 8. Press **Yes**, then **Yes, place order**, or type `yes`.
-9. Show the order-placed screen, then tracking. A live website retest after **Yes** showed `ord_b4f19a3c8cdfbc3f118e03c5` as `PLACED`, with Mysore Masala Dosa (Regular), ₹272, and road 3.79 km.
+9. Show the order-placed screen, then tracking. A live website retest after **Yes** showed `ord_283a991e5eeb5132b5635f59` as `PLACED`, with Mysore Masala Dosa (Regular), ₹272, and road 3.79 km.
 
 ## MCP demo script
 

@@ -67,8 +67,8 @@ These checks were observed on `https://twiggy-genie-chi-seven.vercel.app` on 202
 5. [x] `summarize` does not increase quantity. Live reply kept Pani Puri (Regular) at ₹92, scored ETA 23.
 6. [x] The dish card holds map proof. Live spicy dish card showed kitchen 12 min, road 8 min, expected delivery 20 min. Live cart proof was road 3.79 km, road 8 min, scored ETA 20.
 7. [x] `GET /api/me` and `GET /api/cart` succeed after login.
-8. [x] Preview appears, and **Yes** places the order. Live website **Yes** placed `ord_b4f19a3c8cdfbc3f118e03c5` for Mysore Masala Dosa (Regular), ₹272. Preview confirmation was `cfm_1bea64e3391ea55b5ecf3919`.
-9. [x] Tracking after Yes shows the new ticket. Live tracking showed `ord_b4f19a3c8cdfbc3f118e03c5` as `PLACED`, road 3.79 km, cart empty, and no rider.
+8. [x] Preview appears, and **Yes** places the order. Live website **Yes** placed `ord_283a991e5eeb5132b5635f59` for Mysore Masala Dosa (Regular), ₹272.
+9. [x] Tracking after Yes shows the new ticket. Live tracking showed `ord_283a991e5eeb5132b5635f59` as `PLACED`, road 3.79 km, cart empty, and no rider.
 10. [x] `POST /api/eval/token` works.
 11. [x] `POST /mcp` lists the 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 12. [x] Mobile layout at 390×844. Live phone Genie kept **Yes** fully above the composer, Send above the bottom nav, and all five nav labels hittable. **Yes** was the element under the tap point.
