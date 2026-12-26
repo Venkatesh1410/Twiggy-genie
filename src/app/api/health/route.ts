@@ -1,14 +1,15 @@
 import { connection } from "next/server";
 import { pingDb } from "@/lib/db";
+import { llmEnabled } from "@/lib/genie-llm";
 import { catalogueCounts } from "@/lib/seed";
 import { handleRoute, json } from "@/lib/http";
 
 export async function GET(request: Request) {
   return handleRoute(request, async () => {
     await connection();
-    const groq = Boolean(process.env.GROQ_API_KEY?.trim());
+    const groq = llmEnabled();
     if (!groq) {
-      console.warn("GROQ_API_KEY is not set; Genie will use the deterministic planner.");
+      console.warn("GROQ_API_KEY is missing or unusable; Genie will use the deterministic planner.");
     }
 
     try {

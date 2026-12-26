@@ -10,6 +10,8 @@ export async function POST(request: Request) {
     const user = await requireUser(request);
     if (!process.env.GROQ_API_KEY?.trim()) {
       console.warn("GROQ_API_KEY is not set; Genie will use the deterministic planner.");
+    } else if (/\s/.test(process.env.GROQ_API_KEY) || process.env.GROQ_API_KEY.trim().length < 20) {
+      console.warn("GROQ_API_KEY is set but unusable; Genie will use the deterministic planner.");
     }
     const body = await readJson(request);
     const message = String(body.message ?? body.text ?? "").trim();

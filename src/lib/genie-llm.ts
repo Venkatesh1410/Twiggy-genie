@@ -79,8 +79,11 @@ function normalizeAssistantMessage(message: ChatMessage & { reasoning?: unknown 
 }
 
 function groqKey(): string | null {
-  const key = process.env.GROQ_API_KEY?.trim();
-  return key ? key : null;
+  const key = process.env.GROQ_API_KEY?.trim() ?? "";
+  if (!key) return null;
+  // A pasted dashboard page or any value with spaces cannot be sent as a header.
+  if (key.length < 20 || /\s/.test(key) || /[^\x21-\x7E]/.test(key)) return null;
+  return key;
 }
 
 export function llmEnabled(): boolean {
