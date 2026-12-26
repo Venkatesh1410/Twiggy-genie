@@ -94,9 +94,9 @@ export function ProfilePanel({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+      <DialogContent className="max-h-[90vh] overflow-y-auto border border-[#A7793D]/25 bg-card sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Your table card</DialogTitle>
+          <DialogTitle className="font-heading text-3xl">Your table card</DialogTitle>
           <DialogDescription>
             Diet, allergens, city, budget, and address stay visible to Genie and the kitchen checks.
           </DialogDescription>
@@ -111,7 +111,7 @@ export function ProfilePanel({
               <Label htmlFor="profile-diet">Diet</Label>
               <select
                 id="profile-diet"
-                className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+                className="twiggy-select"
                 value={diet}
                 onChange={(event) => setDiet(event.target.value)}
               >
@@ -126,7 +126,7 @@ export function ProfilePanel({
               <Label htmlFor="profile-city">City</Label>
               <select
                 id="profile-city"
-                className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+                className="twiggy-select"
                 value={city}
                 onChange={(event) => setCity(event.target.value)}
               >
@@ -172,7 +172,7 @@ export function ProfilePanel({
             </div>
           </fieldset>
           {error ? (
-            <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+            <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
               {error}
             </p>
           ) : null}

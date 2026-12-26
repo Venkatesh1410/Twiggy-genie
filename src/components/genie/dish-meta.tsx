@@ -4,13 +4,13 @@ export function VegMark({ vegType }: { vegType?: string }) {
   const veg = vegType === "veg";
   const egg = vegType === "egg";
   const label = veg ? "Veg" : egg ? "Egg" : vegType === "nonveg" ? "Non-veg" : "Diet n/a";
-  const color = veg ? "#2f7d32" : egg ? "#c48a12" : "#a33b2b";
+  const color = veg ? "#A7793D" : egg ? "#D0AD74" : "#191815";
   return (
     <span className="inline-flex items-center gap-1 text-xs font-medium">
       <span
         aria-hidden="true"
-        className="inline-block size-2.5 rounded-[2px] border"
-        style={{ borderColor: color, background: veg ? color : "transparent" }}
+        className="inline-block size-2.5 rounded-[1px] border"
+        style={{ borderColor: color, background: veg ? color : egg ? "#D0AD74" : "transparent" }}
       />
       {label}
     </span>

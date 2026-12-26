@@ -20,12 +20,63 @@ type ChatMessage = {
   role: "system" | "user" | "assistant" | "tool";
   content?: string | null;
   tool_call_id?: string;
+  name?: string;
   tool_calls?: Array<{
     id: string;
     type: "function";
     function: { name: string; arguments: string };
   }>;
 };
+
+function asText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (Array.isArray(content)) {
+    return content
+      .map((part) => {
+        if (typeof part === "string") return part;
+        if (part && typeof part === "object" && "text" in part) {
+          return String((part as { text?: unknown }).text ?? "");
+        }
+        return "";
+      })
+      .join("");
+  }
+  return "";
+}
+
+function normalizeToolCalls(value: unknown): ChatMessage["tool_calls"] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((call, index) => {
+    if (!call || typeof call !== "object") return [];
+    const rec = call as {
+      id?: unknown;
+      function?: { name?: unknown; arguments?: unknown };
+      name?: unknown;
+      arguments?: unknown;
+    };
+    const name = String(rec.function?.name ?? rec.name ?? "").trim();
+    if (!name) return [];
+    const rawArgs = rec.function?.arguments ?? rec.arguments ?? "{}";
+    return [
+      {
+        id: String(rec.id ?? `call_${index}`),
+        type: "function" as const,
+        function: {
+          name,
+          arguments: typeof rawArgs === "string" ? rawArgs : JSON.stringify(rawArgs ?? {}),
+        },
+      },
+    ];
+  });
+}
+
+function normalizeAssistantMessage(message: ChatMessage & { reasoning?: unknown }): ChatMessage {
+  return {
+    role: "assistant",
+    content: asText(message.content),
+    tool_calls: normalizeToolCalls(message.tool_calls),
+  };
+}
 
 function groqKey(): string | null {
   const key = process.env.GROQ_API_KEY?.trim();
@@ -84,6 +135,7 @@ async function groqChat(
       messages,
       tools: tools ? modelToolDefinitions() : undefined,
       tool_choice: tools ? "auto" : undefined,
+      parallel_tool_calls: tools ? false : undefined,
     }),
   });
   const body = (await response.json()) as {
@@ -94,8 +146,9 @@ async function groqChat(
   if (!response.ok) {
     throw new Error(body.error?.message || `Groq HTTP ${response.status}`);
   }
-  const message = body.choices?.[0]?.message;
-  if (!message) throw new Error("Groq returned no message.");
+  const raw = body.choices?.[0]?.message;
+  if (!raw) throw new Error("Groq returned no message.");
+  const message = normalizeAssistantMessage(raw);
   return {
     message,
     usage: {
@@ -138,7 +191,7 @@ export async function runLlmTurn(input: {
         const calls = assistant.tool_calls ?? [];
         if (calls.length === 0) {
           return {
-            text: (assistant.content ?? "").trim() || "I am ready when you are.",
+            text: asText(assistant.content).trim() || "I am ready when you are.",
             model,
             usage,
             toolCalls,
@@ -220,6 +273,7 @@ export async function runLlmTurn(input: {
           messages.push({
             role: "tool",
             tool_call_id: call.id,
+            name,
             content: result.text.slice(0, 6000),
           });
         }

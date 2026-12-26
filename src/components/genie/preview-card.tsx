@@ -23,11 +23,12 @@ export function PreviewCard({
   onRepreview: () => void;
 }) {
   return (
-    <Card className="twiggy-preview border-primary bg-card shadow-xl">
+    <Card className="twiggy-preview twiggy-panel bg-card">
       <CardHeader>
-        <CardTitle>Preview before the kitchen starts</CardTitle>
+        <p className="twiggy-kicker text-[#A7793D]">Confirm the table</p>
+        <CardTitle className="font-heading text-3xl">Preview before the kitchen starts</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-3">
+      <CardContent className="grid gap-4">
         {preview.confirmation_id ? (
           <p className="text-sm">
             Confirmation <span className="font-mono">{preview.confirmation_id}</span>
@@ -40,11 +41,11 @@ export function PreviewCard({
         {preview.restaurant_name ? (
           <p className="text-sm">{preview.restaurant_name}</p>
         ) : null}
-        <ul className="grid gap-2">
+        <ul className="grid gap-3">
           {preview.items.map((item) => (
-            <li key={item.id} className="grid gap-1 text-sm">
+            <li key={item.id} className="grid gap-1 border-b border-[#A7793D]/20 pb-2 text-sm">
               <div className="flex justify-between gap-2">
-                <span>
+                <span className="font-heading text-xl leading-tight">
                   {item.quantity} × {item.name}
                 </span>
                 <Rupee value={item.price} />
@@ -56,9 +57,11 @@ export function PreviewCard({
             </li>
           ))}
         </ul>
-        <p className="text-sm">
-          Total <strong><Rupee value={preview.total} /></strong>
-          {typeof preview.eta === "number" ? ` · ETA ${preview.eta} min` : ""}
+        <p className="flex items-end justify-between gap-3 text-sm">
+          <span>
+            Total <strong className="font-heading text-2xl"><Rupee value={preview.total} /></strong>
+          </span>
+          {typeof preview.eta === "number" ? <span>ETA {preview.eta} min</span> : null}
         </p>
         {preview.high_value ? (
           <label className="flex items-start gap-2 text-sm">
@@ -74,7 +77,7 @@ export function PreviewCard({
           {preview.high_value && !preview.confirmation_id ? (
             <Button
               type="button"
-              className="h-10"
+              className="h-11"
               onClick={onRepreview}
               disabled={busy || !highValueConfirmed}
             >
@@ -83,7 +86,7 @@ export function PreviewCard({
           ) : (
             <Button
               type="button"
-              className="twiggy-yes h-12 w-full"
+              className="twiggy-yes h-14 w-full"
               onClick={onYes}
               disabled={
                 busy ||
@@ -94,7 +97,7 @@ export function PreviewCard({
               Yes
             </Button>
           )}
-          <Button type="button" variant="outline" className="h-10" onClick={onDismiss}>
+          <Button type="button" variant="outline" className="h-11" onClick={onDismiss}>
             Keep editing
           </Button>
         </div>

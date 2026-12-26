@@ -95,10 +95,11 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
   }
 
   return (
-    <Card className="w-full max-w-md bg-card/95 shadow-lg backdrop-blur-sm">
-      <CardHeader>
-        <CardTitle>Sign in to order</CardTitle>
-        <CardDescription className="max-md:text-xs">
+    <Card className="twiggy-panel twiggy-auth w-full max-w-md">
+      <CardHeader className="gap-2">
+        <p className="twiggy-kicker text-[#A7793D]">Guest card</p>
+        <CardTitle className="font-heading text-3xl max-md:text-2xl">Sign in to order</CardTitle>
+        <CardDescription className="max-md:hidden">
           Login stays available even if the dining room is still loading.
         </CardDescription>
       </CardHeader>
@@ -109,7 +110,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
             <TabsTrigger value="signup">Sign up</TabsTrigger>
           </TabsList>
           <TabsContent value="login">
-            <form className="mt-3 grid gap-3" onSubmit={submitLogin}>
+            <form className="mt-4 grid gap-4 max-md:mt-3 max-md:gap-3" onSubmit={submitLogin}>
               <div className="grid gap-1.5">
                 <Label htmlFor="login-email">Email</Label>
                 <Input
@@ -135,13 +136,13 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
                   required
                 />
               </div>
-              <Button type="submit" disabled={busy} className="h-10">
+              <Button type="submit" disabled={busy} className="h-11">
                 {busy ? "Signing in…" : "Log in"}
               </Button>
             </form>
           </TabsContent>
           <TabsContent value="signup">
-            <form className="mt-3 grid gap-3" onSubmit={submitSignup}>
+            <form className="mt-4 grid gap-4" onSubmit={submitSignup}>
               <div className="grid gap-1.5">
                 <Label htmlFor="signup-name">Name</Label>
                 <Input
@@ -176,7 +177,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
                   <Label htmlFor="signup-diet">Diet</Label>
                   <select
                     id="signup-diet"
-                    className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+                    className="twiggy-select"
                     value={diet}
                     onChange={(event) => setDiet(event.target.value)}
                   >
@@ -191,7 +192,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
                   <Label htmlFor="signup-city">City</Label>
                   <select
                     id="signup-city"
-                    className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+                    className="twiggy-select"
                     value={city}
                     onChange={(event) => setCity(event.target.value)}
                   >
@@ -229,14 +230,14 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
                   ))}
                 </div>
               </fieldset>
-              <Button type="submit" disabled={busy} className="h-10">
+              <Button type="submit" disabled={busy} className="h-11">
                 {busy ? "Creating account…" : "Create account"}
               </Button>
             </form>
           </TabsContent>
         </Tabs>
         {error ? (
-          <p className="mt-3 rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+          <p className="twiggy-alert mt-3 px-3 py-2 text-sm" role="alert">
             {error}
           </p>
         ) : null}

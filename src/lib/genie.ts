@@ -1,6 +1,7 @@
 import { getCart } from "./commerce";
 import {
   HIGH_VALUE_LIMIT,
+  cartFitsRequest,
   constraintsFrom,
   hasFreshConstraints,
   isPlainYes,
@@ -66,7 +67,7 @@ export async function runGenieTurn(input: {
   };
 
   let text = "";
-  let model = llmEnabled() ? "groq" : "deterministic-planner";
+  let model = "deterministic-planner";
   let usage = emptyUsage();
   let fallback = !llmEnabled();
   let placed = false;
@@ -125,7 +126,9 @@ export async function runGenieTurn(input: {
         model = llm.model;
         usage = llm.usage;
         fallback = llm.fallback;
-        await syncPreviewFromTools(input.user, mcp, session, countingEmit);
+        if (!(llm.fallback && session.confirmation_id)) {
+          await syncPreviewFromTools(input.user, mcp, session, countingEmit);
+        }
       } else {
         const planned = await runDeterministicPlanner({
           user: input.user,
@@ -174,13 +177,36 @@ export async function runGenieTurn(input: {
         model = llm.model;
         usage = llm.usage;
         fallback = llm.fallback;
-        const liveCart = await getCart(input.user);
+        const parsedNow = mergeConstraints(parseRequest(input.message, input.user), session.constraints);
+        let liveCart = await getCart(input.user);
+        if (!llm.fallback && !cartFitsRequest(liveCart, parsedNow, input.user)) {
+          for (const item of liveCart.items) {
+            await mcp.call("remove_from_cart", { dish_id: item.dish_id });
+          }
+          const planned = await runDeterministicPlanner({
+            user: input.user,
+            message: input.message,
+            mcp,
+            emit: countingEmit,
+            cart: await getCart(input.user),
+            parsed: parsedNow,
+          });
+          text = planned.text;
+          model = "deterministic-planner";
+          fallback = true;
+          session.preview = planned.preview;
+          session.confirmation_id = planned.confirmation_id;
+          session.awaiting = planned.awaiting;
+          liveCart = await getCart(input.user);
+        }
         if (liveCart.items.length > 0) {
-          await syncPreviewFromTools(input.user, mcp, session, countingEmit);
+          if (!(fallback && session.confirmation_id)) {
+            await syncPreviewFromTools(input.user, mcp, session, countingEmit);
+          }
           if (session.preview && Number(session.preview.total ?? 0) > HIGH_VALUE_LIMIT && !session.confirmation_id) {
             session.awaiting = "high_value";
             if (!text.includes(String(session.preview.total))) {
-              text = `${text} The cart total is ₹${session.preview.total}, which is above ₹2000. Reply yes if you want me to keep this total.`;
+              text = `${text} The cart total is ₹${session.preview.total}, which is above ₹2000. Reply yes if you want me to keep this total?`;
             }
           } else if (session.confirmation_id) {
             session.awaiting = "yes";
@@ -272,7 +298,8 @@ async function runSafeLlm(
       allowCartTools,
     });
     return { text: llm.text, model: llm.model, usage: llm.usage, fallback: false };
-  } catch {
+  } catch (error) {
+    console.error("Groq turn failed; using planner.", error instanceof Error ? error.message : "unknown");
     const cart = await getCart(user);
     const planned = await runDeterministicPlanner({
       user,

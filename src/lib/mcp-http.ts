@@ -21,6 +21,16 @@ function unauthorized(): Response {
 }
 
 export async function handleMcpRequest(request: Request): Promise<Response> {
+  if (request.method === "GET") {
+    return new Response(JSON.stringify({ error: "Use POST /mcp with a bearer token.", code: "method_not_allowed" }), {
+      status: 405,
+      headers: {
+        "content-type": "application/json",
+        allow: "POST, DELETE",
+      },
+    });
+  }
+
   await ensureReady();
   const user = await userFromToken(readBearerToken(request));
   if (!user) return unauthorized();

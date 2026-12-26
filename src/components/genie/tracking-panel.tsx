@@ -19,20 +19,21 @@ export function TrackingPanel({
   onCancel: () => void;
 }) {
   return (
-    <Card className="border-primary/30 bg-card/95 shadow-lg">
+    <Card className="twiggy-panel">
       <CardHeader>
-        <CardTitle>Order on the way</CardTitle>
+        <p className="twiggy-kicker text-[#A7793D]">Kitchen</p>
+        <CardTitle className="font-heading text-3xl">Order on the way</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-2 text-sm">
+      <CardContent className="grid gap-3 text-sm">
         {error ? (
-          <div className="grid gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-destructive" role="alert">
+          <div className="twiggy-alert grid gap-2 px-3 py-2" role="alert">
             <p>{error}</p>
-            <Button type="button" variant="secondary" className="h-10" onClick={onRefresh}>
+            <Button type="button" variant="outline" className="h-10" onClick={onRefresh}>
               Retry
             </Button>
           </div>
         ) : null}
-        <p className="rounded-md bg-primary/10 px-2 py-1.5 font-medium" role="status">
+        <p className="twiggy-status" role="status">
           Status: {order.status ?? "checking kitchen…"}
         </p>
         <p className="text-xs text-muted-foreground">
@@ -44,11 +45,11 @@ export function TrackingPanel({
         </p>
         <p className="text-xs text-muted-foreground">Tracking updates on its own every few seconds.</p>
         <div className="flex flex-wrap gap-2 pt-1">
-          <Button type="button" variant="outline" onClick={onRefresh} disabled={busy}>
+          <Button type="button" variant="outline" className="h-10" onClick={onRefresh} disabled={busy}>
             Refresh tracking
           </Button>
           {order.status === "PLACED" || order.status === "ACCEPTED" ? (
-            <Button type="button" variant="destructive" onClick={onCancel} disabled={busy}>
+            <Button type="button" variant="outline" className="h-10" onClick={onCancel} disabled={busy}>
               Cancel order
             </Button>
           ) : null}

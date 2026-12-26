@@ -311,7 +311,7 @@ export function TwiggyApp() {
   );
 
   const sessionBanner = sessionError ? (
-    <div className="grid gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+    <div className="twiggy-alert grid gap-2 px-3 py-2 text-sm" role="alert">
       <p>{sessionError} Retry to load the session again.</p>
       <Button
         type="button"
@@ -357,42 +357,53 @@ export function TwiggyApp() {
 
       <header
         className={`twiggy-header ${
-          scene === "street" ? "text-white" : "text-foreground"
+          scene === "street" ? "text-[#F7F3EA]" : "text-foreground"
         }`}
       >
         <div className="twiggy-header-row">
           <div className="twiggy-title">
-            <p className="font-heading text-xl tracking-wide">Twiggy Genie</p>
-            <p className={`text-xs ${scene === "street" ? "text-white/80" : "text-muted-foreground"}`}>
+            <p className="twiggy-kicker">Est. dusk service</p>
+            <p className="twiggy-wordmark">Twiggy Genie</p>
+            <p className={`mt-1 text-sm ${scene === "street" ? "text-[#F7F3EA]/80" : "text-muted-foreground"}`}>
               A dusk dining room for careful orders
             </p>
           </div>
           <div className="twiggy-actions">
             {scene !== "table" ? (
               <>
-                <Button type="button" className="h-10" onClick={() => enterRoom(false)}>
+                <Button type="button" className="h-10 px-4 max-md:flex-1" onClick={() => enterRoom(false)}>
                   Enter Twiggy
                 </Button>
                 <Button
                   type="button"
-                  variant="secondary"
-                  className="h-10"
+                  variant="outline"
+                  className={`h-10 px-4 max-md:flex-1 ${scene === "street" ? "border-[#D0AD74]/50 bg-[#191815]/40 text-[#F7F3EA] hover:bg-[#26231E] hover:text-[#F7F3EA]" : ""}`}
                   onClick={() => enterRoom(true)}
                 >
                   Skip animation
                 </Button>
               </>
             ) : (
-              <Button type="button" variant="secondary" onClick={() => setScene("street")}>
+              <Button type="button" variant="outline" className="h-10 px-4" onClick={() => setScene("street")}>
                 Back to street
               </Button>
             )}
             {signedIn ? (
               <>
-                <Button type="button" variant="secondary" onClick={() => setProfileOpen(true)}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-10 px-4 ${scene === "street" ? "border-[#D0AD74]/50 bg-[#191815]/40 text-[#F7F3EA] hover:bg-[#26231E] hover:text-[#F7F3EA]" : ""}`}
+                  onClick={() => setProfileOpen(true)}
+                >
                   Profile
                 </Button>
-                <Button type="button" variant="secondary" onClick={logout}>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={`h-10 px-4 ${scene === "street" ? "border-[#D0AD74]/50 bg-[#191815]/40 text-[#F7F3EA] hover:bg-[#26231E] hover:text-[#F7F3EA]" : ""}`}
+                  onClick={logout}
+                >
                   Log out
                 </Button>
               </>
@@ -414,7 +425,7 @@ export function TwiggyApp() {
                 key={value}
                 type="button"
                 size="sm"
-                variant={mood === value ? "default" : "secondary"}
+                variant={mood === value ? "default" : "outline"}
                 onClick={() => {
                   moodTouched.current = true;
                   setMood(value);
@@ -429,18 +440,19 @@ export function TwiggyApp() {
 
       {scene === "walking" ? (
         <main className="relative z-20 mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-6xl items-end px-3 pb-8">
-          <p className="rounded-2xl bg-black/45 px-4 py-3 text-sm text-white backdrop-blur-sm">
+          <p className="twiggy-panel px-5 py-4 text-sm">
             Walking in. The host is waiting at the table.
           </p>
         </main>
       ) : scene === "street" ? (
-        <main className="twiggy-street-main mx-auto flex min-h-[calc(100dvh-7.5rem)] w-full max-w-6xl flex-col justify-end gap-3 px-3 pb-6 md:flex-row md:items-end md:justify-between">
+        <main className="twiggy-street-main mx-auto flex min-h-[calc(100dvh-8.5rem)] w-full max-w-6xl flex-col justify-end gap-4 px-4 pb-6 md:flex-row md:items-end md:justify-between">
           <div className="grid max-w-md gap-3">
             {sessionBanner}
-            <div className="twiggy-street-copy hidden rounded-2xl bg-black/40 p-3 text-white backdrop-blur-sm md:block md:p-4">
-              <h1 className="font-heading text-2xl md:text-3xl">The door is warm. Dinner can wait for a Yes.</h1>
-              <p className="mt-2 text-sm text-white/90">Swipe up to enter.</p>
-              <p className="mt-2 hidden text-sm text-white/80 md:block">
+            <div className="twiggy-street-copy hidden md:block">
+              <p className="twiggy-kicker">Tonight</p>
+              <h1 className="mt-2 font-heading text-3xl leading-tight md:text-4xl">The door is warm. Dinner can wait for a Yes.</h1>
+              <p className="mt-3 text-sm text-[#F7F3EA]/90">Swipe up to enter.</p>
+              <p className="mt-2 hidden text-sm text-[#F7F3EA]/75 md:block">
                 Use Enter Twiggy, Skip animation, or the login card. Ordering never depends on the camera.
               </p>
             </div>
@@ -449,20 +461,20 @@ export function TwiggyApp() {
             <AuthPanel onAuthed={(next) => void handleAuthed(next)} />
           ) : null}
           {signedIn ? (
-            <div className="rounded-2xl bg-card/95 p-4 shadow-lg">
-              <p className="font-medium">Welcome back{user?.name ? `, ${user.name}` : ""}.</p>
-              <p className="text-sm text-muted-foreground">
+            <div className="twiggy-panel w-full max-w-md p-5">
+              <p className="font-heading text-2xl">Welcome back{user?.name ? `, ${user.name}` : ""}.</p>
+              <p className="mt-2 text-sm text-muted-foreground">
                 Enter the dining room to chat, browse, and preview.
               </p>
             </div>
           ) : null}
         </main>
       ) : (
-        <main className="twiggy-table-main mx-auto grid w-full max-w-6xl gap-3 px-3 pb-8 md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)]">
-          <div className="grid min-w-0 gap-3">
+        <main className="twiggy-table-main mx-auto grid w-full max-w-6xl gap-4 px-4 pb-10 md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)]">
+          <div className="grid min-w-0 gap-4">
             {sessionBanner}
             {!sessionReady ? (
-              <p className="rounded-md bg-card/90 px-3 py-2 text-sm text-muted-foreground">
+              <p className="twiggy-panel px-4 py-3 text-sm text-muted-foreground">
                 Loading your table session…
               </p>
             ) : null}
@@ -470,7 +482,7 @@ export function TwiggyApp() {
               <AuthPanel onAuthed={(next) => void handleAuthed(next)} />
             ) : null}
             {previewError ? (
-              <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+              <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
                 {previewError}
               </p>
             ) : null}
@@ -551,7 +563,7 @@ export function TwiggyApp() {
 
       {scene === "table" ? (
         <div className="twiggy-cart-bar md:hidden">
-          <Button type="button" className="h-11 w-full" onClick={() => setCartOpen(true)}>
+          <Button type="button" className="h-12 w-full" onClick={() => setCartOpen(true)}>
             {cartStale
               ? "Cart needs Retry"
               : `Cart · ${cartCount} ${cartCount === 1 ? "dish" : "dishes"}`}
@@ -560,10 +572,10 @@ export function TwiggyApp() {
       ) : null}
 
       <Sheet open={cartOpen} onOpenChange={setCartOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl">
-          <div className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-muted-foreground/40" aria-hidden="true" />
+        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-md border-t border-[#A7793D]/30 bg-card">
+          <div className="mx-auto mt-2 h-px w-12 bg-[#A7793D]/50" aria-hidden="true" />
           <SheetHeader>
-            <SheetTitle>Cart</SheetTitle>
+            <SheetTitle className="font-heading text-2xl">Cart</SheetTitle>
           </SheetHeader>
           <div className="px-4 pb-6">{cartPanel}</div>
         </SheetContent>

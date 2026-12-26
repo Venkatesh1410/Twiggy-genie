@@ -181,6 +181,12 @@ describe("Twiggy MCP", { timeout: 120000 }, () => {
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
     });
     assert.equal(invalid.status, 401);
+
+    const get = await fetch(`${baseUrl}/mcp`, {
+      method: "GET",
+      headers: { accept: "application/json, text/event-stream" },
+    });
+    assert.equal(get.status, 405);
   });
 
   test("lists the 8 tools with a bearer token", async () => {

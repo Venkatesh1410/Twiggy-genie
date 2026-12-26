@@ -54,6 +54,7 @@ const cartItemSchema = z
     veg_type: z.string(),
     jain_friendly: z.boolean().optional(),
     allergens: z.array(z.string()),
+    spice_level: z.number().optional(),
     prep_minutes: z.number().optional(),
   })
   .loose();

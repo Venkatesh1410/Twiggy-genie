@@ -78,8 +78,9 @@ export function RestaurantStage({
           </CanvasGuard>
         </div>
       ) : null}
+      <div className="twiggy-stage-veil" />
       {afterPaint && (webgl === false || canvasFailed) ? (
-        <p className="absolute bottom-3 left-3 z-10 max-w-[min(22rem,calc(100%-1.5rem))] rounded-md bg-black/55 px-2 py-1 text-xs text-white">
+        <p className="twiggy-fallback-note">
           3D is unavailable on this device. The still and full ordering stay open.
         </p>
       ) : null}

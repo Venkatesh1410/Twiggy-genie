@@ -67,6 +67,7 @@ export type CartItemView = {
   veg_type: VegType;
   jain_friendly: boolean;
   allergens: string[];
+  spice_level: number;
   prep_minutes: number;
 };
 

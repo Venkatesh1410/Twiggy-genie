@@ -11,8 +11,8 @@ import { EXAMPLE_PROMPT, type ChatMessage, type PreviewState, type ToolTrace } f
 function TraceReceipt({ traces }: { traces: ToolTrace[] }) {
   if (traces.length === 0) return null;
   return (
-    <details className="mt-2 rounded-lg bg-muted/70 p-2 text-xs">
-      <summary className="cursor-pointer font-medium">What Genie checked</summary>
+    <details className="mt-2 border-t border-[#A7793D]/25 pt-2 text-xs">
+      <summary className="cursor-pointer font-medium tracking-wide">What Genie checked</summary>
       <ol className="mt-2 grid gap-2">
         {traces.map((trace) => (
           <li key={`${trace.id}-${trace.status}`}>
@@ -147,28 +147,27 @@ export function ChatPanel({
   }
 
   return (
-    <Card className="flex h-full min-h-[22rem] flex-col bg-card/95 shadow-lg backdrop-blur-sm">
+    <Card className="twiggy-panel flex h-full min-h-[22rem] flex-col">
       <CardHeader>
-        <CardTitle>Genie at your table</CardTitle>
+        <p className="twiggy-kicker text-[#A7793D]">Table service</p>
+        <CardTitle className="font-heading text-3xl">Genie at your table</CardTitle>
       </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col gap-3">
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-4">
         {disabled ? (
           <p className="text-sm text-muted-foreground">Log in to talk with Genie and keep a cart.</p>
         ) : null}
         {error ? (
-          <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+          <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
             {error}
           </p>
         ) : null}
-        <ScrollArea className="h-56 min-h-0 flex-1 rounded-lg border bg-background/70 p-2 md:h-72">
+        <ScrollArea className="twiggy-chat-log h-56 min-h-0 flex-1 p-3 md:h-72">
           <div className="grid gap-3 pr-2">
             {messages.map((message) => (
               <div
                 key={message.id}
                 className={
-                  message.role === "user"
-                    ? "ml-6 rounded-lg bg-primary/15 px-3 py-2 text-sm"
-                    : "mr-4 rounded-lg bg-muted px-3 py-2 text-sm"
+                  message.role === "user" ? "twiggy-bubble-user" : "twiggy-bubble-genie"
                 }
               >
                 <p className="whitespace-pre-wrap">
@@ -212,7 +211,7 @@ export function ChatPanel({
             disabled={disabled || busy}
             rows={3}
           />
-          <Button type="submit" disabled={disabled || busy || !input.trim()} className="h-10">
+          <Button type="submit" disabled={disabled || busy || !input.trim()} className="h-11">
             {disabled ? "Send to Genie" : busy ? "Genie is checking…" : "Send to Genie"}
           </Button>
         </form>

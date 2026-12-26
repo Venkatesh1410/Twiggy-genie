@@ -98,16 +98,17 @@ export function MenuBrowser({
   }
 
   return (
-    <Card className="bg-card/95 shadow-lg backdrop-blur-sm">
+    <Card className="twiggy-panel">
       <CardHeader>
-        <CardTitle>Order from the menu</CardTitle>
+        <p className="twiggy-kicker text-[#A7793D]">Fallback</p>
+        <CardTitle className="font-heading text-3xl">Order from the menu</CardTitle>
       </CardHeader>
-      <CardContent className="grid gap-3">
+      <CardContent className="grid gap-4">
         {disabled ? (
           <p className="text-sm text-muted-foreground">Log in to browse kitchens and add dishes.</p>
         ) : null}
         {error ? (
-          <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+          <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
             {error}
           </p>
         ) : null}
@@ -125,7 +126,7 @@ export function MenuBrowser({
             <Label htmlFor="menu-cuisine">Cuisine</Label>
             <select
               id="menu-cuisine"
-              className="h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+              className="twiggy-select"
               value={cuisine}
               onChange={(event) => setCuisine(event.target.value)}
             >
@@ -151,7 +152,7 @@ export function MenuBrowser({
             Veg only
           </label>
         </div>
-        <Button type="button" onClick={() => void search()} disabled={disabled || busy}>
+        <Button type="button" className="h-11" onClick={() => void search()} disabled={disabled || busy}>
           Find restaurants
         </Button>
         {selected ? (
@@ -169,10 +170,10 @@ export function MenuBrowser({
             ) : null}
             <ul className="grid max-h-72 gap-2 overflow-y-auto">
               {dishes.filter((dish) => dishVisible(dish, diet, allergens, veg)).map((dish) => (
-                <li key={dish.id} className="rounded-lg border bg-background/70 p-2">
+                <li key={dish.id} className="border border-[#A7793D]/20 bg-card/80 p-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-medium">{dish.name}</p>
+                      <p className="font-heading text-xl leading-tight">{dish.name}</p>
                       <p className="text-xs text-muted-foreground">{dish.id}</p>
                     </div>
                     <p className="font-medium">
@@ -211,7 +212,7 @@ export function MenuBrowser({
               <li key={restaurant.id}>
                 <button
                   type="button"
-                  className="w-full rounded-lg border bg-background/70 p-2 text-left"
+                  className="w-full border border-[#A7793D]/20 bg-card/80 p-3 text-left"
                   onClick={() => void openMenu(restaurant)}
                   disabled={disabled || busy}
                 >

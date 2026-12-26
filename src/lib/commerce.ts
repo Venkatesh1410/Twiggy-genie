@@ -373,6 +373,7 @@ export async function getCart(user: UserProfile): Promise<CartView> {
       veg_type: dish.veg_type,
       jain_friendly: dish.jain_friendly,
       allergens: dish.allergens,
+      spice_level: dish.spice_level,
       prep_minutes: dish.prep_minutes,
     };
   });

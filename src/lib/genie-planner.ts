@@ -226,10 +226,15 @@ export async function collectCandidates(
 
   const menus: Array<{ restaurant: RestaurantHit; dishes: Array<Record<string, unknown>> }> = [];
   const ranked = rankRestaurants(restaurants, parsed);
-  for (const restaurant of ranked.slice(0, Math.min(ranked.length, 3))) {
+  const menuLimit = Math.min(ranked.length, 3);
+  for (const restaurant of ranked.slice(0, menuLimit)) {
     const menu = await emitTool(mcp, emit, "get_menu", { restaurant_id: restaurant.id });
     if (menu.isError) continue;
     menus.push({ restaurant, dishes: asDishes(menu.data) });
+    if (parsed.dish && menus.length >= 3) {
+      const named = dishesFromMenus(menus, user, parsed, options);
+      if (named.length > 0) break;
+    }
   }
 
   let candidates = dishesFromMenus(menus, user, parsed, options);
@@ -271,7 +276,7 @@ async function previewAndWait(
     return {
       preview: payload,
       awaiting: "high_value",
-      text: `The cart total is ₹${total}, which is above ₹2000. Reply yes if you want me to keep this total, or tell me what to change.`,
+      text: `The cart total is ₹${total}, which is above ₹2000. Reply yes if you want me to keep this total, or tell me what to change?`,
     };
   }
   const items = Array.isArray(payload.items)
@@ -437,7 +442,10 @@ export async function runDeterministicPlanner(input: {
 
   const previewed = await previewAndWait(mcp, emit, false);
   return {
-    text: shortRecommendation(choice, quantity, user),
+    text:
+      previewed.awaiting === "high_value"
+        ? `${quantity} × ${choice.name} from ${choice.restaurant_name}. ${previewed.text}`
+        : shortRecommendation(choice, quantity, user),
     preview: previewed.preview,
     confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
     awaiting: previewed.awaiting,

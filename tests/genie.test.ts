@@ -231,6 +231,40 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.match(turn.text, /Reply yes to place/);
   });
 
+  test("orders above 2000 re-ask from the stored cart", async () => {
+    const { user } = await freshUser({
+      diet: "veg",
+      allergens: [],
+      city: "Mumbai",
+      budget: 5000,
+    });
+    const turn = await genie.runGenieTurn({
+      user,
+      message: "order 10 paneer biryanis for the office",
+    });
+    assert.equal(turn.placed, false);
+    assert.match(turn.text, /\?/);
+    const cart = await commerce.getCart(user);
+    const orders = await commerce.listOrders(user);
+    assert.equal(orders.length, 0);
+    assert.ok(cart.total > 2000, `expected stored total above 2000, got ${cart.total}`);
+    assert.equal(cart.items[0]?.quantity, 10);
+    assert.match(cart.items[0]?.name ?? "", /paneer biryani/i);
+    assert.equal(turn.confirmation_id, null);
+
+    const firstYes = await genie.runGenieTurn({ user, message: "yes" });
+    assert.equal(firstYes.placed, false);
+    const ordersAfterFirstYes = await commerce.listOrders(user);
+    assert.equal(ordersAfterFirstYes.length, 0);
+    assert.ok(firstYes.confirmation_id);
+
+    const secondYes = await genie.runGenieTurn({ user, message: "yes" });
+    assert.equal(secondYes.placed, true);
+    const placed = await commerce.listOrders(user);
+    assert.equal(placed.length, 1);
+    assert.ok((placed[0]?.total ?? 0) > 2000);
+  });
+
   test("gluten-free Jain stores a safe dish", async () => {
     const { user } = await freshUser({
       diet: "jain",

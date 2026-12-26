@@ -59,6 +59,30 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     assert.equal(closed?.is_open, false);
   });
 
+  test("signup stores a scrypt hash and tokens expire", async () => {
+    const created = await auth.signup({
+      email: `hash-${Date.now()}@twiggy.local`,
+      password: "twiggy-demo",
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+    });
+    const stored = await db.query<{ password_hash: string | null }>(
+      `SELECT password_hash FROM users WHERE id = $1`,
+      [created.user.id],
+    );
+    const hash = stored.rows[0]?.password_hash ?? "";
+    assert.equal(hash.includes("twiggy-demo"), false);
+    assert.match(hash, /^[0-9a-f]+:[0-9a-f]+$/);
+    const live = await auth.userFromToken(created.token);
+    assert.equal(live?.id, created.user.id);
+    await db.query(`UPDATE auth_tokens SET expires_at = NOW() - INTERVAL '1 minute' WHERE user_id = $1`, [
+      created.user.id,
+    ]);
+    const expired = await auth.userFromToken(created.token);
+    assert.equal(expired, null);
+  });
+
   test("eval token creates a fresh isolated user", async () => {
     const a = await auth.createEvalUser({
       diet: "veg",
@@ -119,6 +143,7 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     assert.equal(result.cart.items[0]?.dish_id, "D0001");
     assert.equal(result.cart.items[0]?.unit_price, 343);
     assert.equal(result.cart.total, 343);
+    assert.equal(result.cart.items[0]?.spice_level, 4);
   });
 
   test("peanut profile cannot add D0010", async () => {

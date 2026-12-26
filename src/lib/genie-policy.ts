@@ -290,6 +290,40 @@ export function dishNameMatches(dishName: string, needle: string | null): boolea
   return haystack.includes(query);
 }
 
+export function cartFitsRequest(
+  cart: {
+    items: Array<{
+      name: string;
+      quantity: number;
+      spice_level?: number;
+      veg_type?: string;
+      allergens?: string[];
+    }>;
+    total: number;
+    eta_minutes: number | null;
+  },
+  parsed: ParsedRequest,
+  user: UserProfile,
+): boolean {
+  if (!cart.items.length) return false;
+  if (parsed.maxPrice != null && cart.total > parsed.maxPrice) return false;
+  if (parsed.maxEta != null && (cart.eta_minutes == null || cart.eta_minutes > parsed.maxEta)) return false;
+  if (parsed.quantity != null && cart.items.reduce((sum, item) => sum + item.quantity, 0) !== parsed.quantity) {
+    return false;
+  }
+  for (const item of cart.items) {
+    if (parsed.spiceMin != null && (item.spice_level ?? 0) < parsed.spiceMin) return false;
+    if (parsed.spiceMax != null && (item.spice_level ?? 99) > parsed.spiceMax) return false;
+    if (parsed.dish && !dishNameMatches(item.name, parsed.dish)) return false;
+    if ((user.diet === "veg" || parsed.normalized.toLowerCase().includes("vegetarian")) && item.veg_type && item.veg_type !== "veg") {
+      return false;
+    }
+    const allergens = (item.allergens ?? []).map((value) => value.toLowerCase());
+    if (user.allergens.some((allergen) => allergens.includes(allergen.toLowerCase()))) return false;
+  }
+  return true;
+}
+
 export function dietAllows(
   diet: Diet,
   dish: { veg_type: string; jain_friendly: boolean },
