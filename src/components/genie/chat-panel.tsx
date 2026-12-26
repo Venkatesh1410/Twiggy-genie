@@ -339,11 +339,7 @@ export function ChatPanel({
       if (log instanceof HTMLElement) {
         const logBox = log.getBoundingClientRect();
         const yesBox = yesRef.current.getBoundingClientRect();
-        const card = dishRef.current;
-        if (card) {
-          const cardBox = card.getBoundingClientRect();
-          log.scrollTop += cardBox.top - logBox.top - 8;
-        } else {
+        if (yesBox.bottom > logBox.bottom - 8 || yesBox.top < logBox.top + 8) {
           log.scrollTop += yesBox.bottom - logBox.bottom + 12;
         }
       } else {
@@ -540,7 +536,7 @@ export function ChatPanel({
           .genie-hero { min-height: 5.4rem !important; padding: 0.55rem 1rem 0.1rem !important; }
           .genie-hero h1 { font-size: 1.4rem !important; }
           .genie-hero p:last-child { display: none; }
-          .genie-log { min-height: 6.5rem !important; padding-bottom: 0.45rem; }
+          .genie-log { min-height: 6.5rem !important; padding-bottom: 0.85rem; }
           .genie-example { display: none; }
           .genie-composer { gap: 0.35rem !important; padding: 0.45rem 0.85rem 0.55rem !important; }
           .genie-composer {
