@@ -27,9 +27,7 @@ The live host currently reports `groq: false`, so live Genie uses the determinis
 
 ## Dining room, table, cart proof, and tracking
 
-These screenshots are from the local revised UI at `http://127.0.0.1:43147` on 2026-12-26. The dining room is cream, charcoal, and brass. The same shots are also stored as `docs/images/*-current.png`.
-
-Local `GET /api/health` reported `map: false`, so the local cart-proof and tracking cards show that the road lookup was unavailable. Live health reported `map: true`, and a live cart after the spicy request included road km and road minutes.
+These screenshots are from the live host `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-26. The dining room is cream, charcoal, and brass. Live health reported `map: true`. After the spicy request, the cart and tracking cards showed road `3.79` km and `8` min beside scored ETA `20`.
 
 ![Cream, charcoal, and brass entrance with login still available](docs/images/entrance.png)
 
@@ -69,7 +67,7 @@ Run these checks on `https://twiggy-genie-chi-seven.vercel.app`. Mark each one o
 
 Live checks 1–12 were observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-26.
 
-The live host still has the ETA-question bug. Asking `how long will this delivery take?` after the spicy cart searched, removed Mysore Masala Dosa, added Medu Vada, and previewed again. The cart changed from dish `D2114`, ₹272, scored ETA 20 to dish `D2106`, ₹341, scored ETA 23. The local revision answers that question from the current cart and map proof, and local tests cover it. That fix is not live yet.
+Live re-check after the ETA fix: the spicy cart stored `D2114`, quantity 1, ₹272, scored ETA 20. Asking `how long will this delivery take?` called only `view_cart`, left that cart unchanged, and replied with kitchen 12 min, road 3.79 km, road 8 min, expected delivery 20 min, and scored ETA 20 min. `yes` then placed one order.
 
 ### Curl: demo login, `/api/me`, and `/api/cart`
 
