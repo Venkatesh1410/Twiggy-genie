@@ -31,19 +31,10 @@ function shortGenieReply(text: string) {
     .replace(/\s+/g, " ")
     .trim();
   if (!cleaned) return text.trim();
-  const sentences = cleaned.match(/[^.!?]+[.!?]+(?:\s|$)/g) ?? [];
-  const proof = sentences.filter((sentence) =>
-    /Kitchen \d+ min|Road \d|Expected delivery|Scored ETA|Road lookup was unavailable/i.test(sentence),
-  );
-  if (proof.length > 0) {
-    const lead = sentences.find((sentence) => !proof.includes(sentence))?.trim() ?? "";
-    const yes = sentences.find((sentence) => /\byes\b/i.test(sentence) && !proof.includes(sentence))?.trim() ?? "";
-    return [lead, ...proof.map((sentence) => sentence.trim()), yes && yes !== lead ? yes : ""]
-      .filter(Boolean)
-      .join(" ");
-  }
+  if (/Kitchen \d+ min|Scored ETA|Road lookup was unavailable/.test(cleaned)) return cleaned;
   if (cleaned.length <= 180) return cleaned;
-  if (sentences.length > 0) {
+  const sentences = cleaned.match(/(?:[^.!?]|\.\d)+[.!?]+(?:\s|$)/g);
+  if (sentences && sentences.length > 0) {
     const kept = sentences.slice(0, 2).join("").trim();
     if (kept.length >= 24) {
       return /cart|preview|yes/i.test(kept) ? kept : `${kept} Details are in the cart.`;
