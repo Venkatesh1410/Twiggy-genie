@@ -63,6 +63,7 @@ export function TwiggyApp() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [highValueConfirmed, setHighValueConfirmed] = useState(false);
   const [order, setOrder] = useState<OrderState | null>(null);
+  const [sessionOrderId, setSessionOrderId] = useState<string | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [chatBusy, setChatBusy] = useState(false);
@@ -199,6 +200,7 @@ export function TwiggyApp() {
     setCart({ items: [] });
     setPreview(null);
     setOrder(null);
+    setSessionOrderId(null);
     setLastGenieReply(null);
     setChatBusy(false);
     setScreen("home");
@@ -270,7 +272,10 @@ export function TwiggyApp() {
         }),
       });
       const next = normalizeOrder(body);
-      if (next) setOrder(next);
+      if (next) {
+        setOrder(next);
+        setSessionOrderId(next.id);
+      }
       setPreview(null);
       setScreen("placed");
       await refreshCart();
@@ -492,6 +497,7 @@ export function TwiggyApp() {
           <div className={screen === "chat" ? "block" : "hidden"}>
             <ChatPanel
               disabled={!signedIn || !sessionReady}
+              trackedOrder={sessionOrderId && order?.id === sessionOrderId ? order : null}
               onBusyChange={setChatBusy}
               onGenieReply={(text) => {
                 setLastGenieReply(text);
@@ -518,7 +524,9 @@ export function TwiggyApp() {
                   /* keep the last cart error path in refreshCart */
                 }
                 await refreshLatestOrder();
-                if (/\bis placed\b/i.test(reply)) {
+                const placedId = reply.match(/\b(ord_[a-z0-9]+)\b/i)?.[1];
+                if (placedId && /\bis placed\b/i.test(reply)) {
+                  setSessionOrderId(placedId);
                   setScreen("placed");
                 }
               }}

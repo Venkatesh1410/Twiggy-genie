@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { api, formatApiError, normalizeCart, normalizePreview, streamChat } from "@/components/genie/api";
 import { GenieDishCard, type GenieDishFacts } from "@/components/genie/genie-dish-card";
-import { EXAMPLE_PROMPT, type CartState, type ChatMessage, type PreviewState, type ToolTrace } from "@/components/genie/types";
+import { EXAMPLE_PROMPT, type CartState, type ChatMessage, type OrderState, type PreviewState, type ToolTrace } from "@/components/genie/types";
 import { asMapProof } from "@/lib/map-proof-types";
 
 const CREAM = "#F6EFE4";
@@ -290,6 +290,7 @@ function plannerIsAnswering(message: ChatMessage | undefined, healthPlanner: boo
 
 export function ChatPanel({
   disabled,
+  trackedOrder,
   onPreview,
   onAfterTurn,
   onUserMessage,
@@ -298,6 +299,7 @@ export function ChatPanel({
   onPhaseChange,
 }: {
   disabled?: boolean;
+  trackedOrder?: OrderState | null;
   onPreview?: (preview: PreviewState) => void;
   onAfterTurn?: (reply: string) => void | Promise<void>;
   onUserMessage?: (text: string) => void;
@@ -384,13 +386,23 @@ export function ChatPanel({
     };
   }, [disabled]);
 
+  const shownOrder =
+    liveOrder ??
+    (trackedOrder?.id
+      ? { id: trackedOrder.id, status: trackedOrder.status ?? "PLACED", total: trackedOrder.total }
+      : null);
+
   useEffect(() => {
-    if (!liveOrder?.id) return;
-    const orderId = liveOrder.id;
+    if (!shownOrder?.id) return;
+    const orderId = shownOrder.id;
     let closed = false;
     const apply = (status: string, total?: number) => {
       if (closed) return;
-      setLiveOrder((current) => (current?.id === orderId ? { id: orderId, status, total: total ?? current.total } : current));
+      setLiveOrder((current) =>
+        current && current.id !== orderId
+          ? current
+          : { id: orderId, status, total: total ?? current?.total },
+      );
     };
     const source = new EventSource(`/api/orders/${encodeURIComponent(orderId)}/events`, { withCredentials: true });
     source.onmessage = (event) => {
@@ -422,7 +434,7 @@ export function ChatPanel({
       source.close();
       window.clearInterval(timer);
     };
-  }, [liveOrder?.id]);
+  }, [shownOrder?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -773,9 +785,9 @@ export function ChatPanel({
             ))}
           </div>
         ) : null}
-        {liveOrder ? (
+        {shownOrder ? (
           <p role="status" style={{ ...noteCard, fontWeight: 600 }}>
-            Order {liveOrder.id} is {liveOrder.status}. This line updates as the kitchen moves.
+            Order {shownOrder.id} is {shownOrder.status}. This line updates as the kitchen moves.
           </p>
         ) : null}
         {busy ? (
