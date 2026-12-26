@@ -1,8 +1,10 @@
+import { connection } from "next/server";
 import { optionalUser } from "@/lib/auth";
 import { searchRestaurants } from "@/lib/commerce";
 import { handleRoute, json, parseBoolean, parseNumberParam } from "@/lib/http";
 
 export async function GET(request: Request) {
+  await connection();
   return handleRoute(request, async () => {
     const url = new URL(request.url);
     const user = await optionalUser(request);

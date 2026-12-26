@@ -1,19 +1,15 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import * as z from "zod";
-import { getUserById } from "./auth";
 import { placeOrder, previewOrder } from "./checkout";
 import {
   addToCart,
   cancelOrder,
   getCart,
-  getDish,
   getMenu,
-  getRestaurant,
   searchRestaurants,
   viewOrder,
 } from "./commerce";
 import { AppError, isAppError } from "./errors";
-import { assertOrderable } from "./guardrails";
 import type { UserProfile } from "./types";
 
 const restaurantResultSchema = z
@@ -125,11 +121,12 @@ function fail(error: unknown) {
 }
 
 async function currentUser(user: UserProfile): Promise<UserProfile> {
-  const fresh = await getUserById(user.id);
-  if (!fresh) {
+  // HTTP MCP re-auths on every request. Reuse that profile inside the request
+  // so each tool does not pay another Neon round trip.
+  if (!user?.id) {
     throw new AppError(401, "Authentication required.", "unauthorized");
   }
-  return fresh;
+  return user;
 }
 
 function omitDescription<T extends { description?: unknown }>(restaurant: T) {
@@ -316,13 +313,6 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         const profile = await currentUser(user);
         const dishId = String(input.dish_id ?? input.id ?? "").trim();
         if (!dishId) throw new AppError(400, "dish_id is required.", "invalid_dish");
-        const dish = await getDish(dishId);
-        if (!dish) throw new AppError(404, `Dish ${dishId} was not found.`, "not_found");
-        const restaurant = await getRestaurant(dish.restaurant_id);
-        if (!restaurant) {
-          throw new AppError(404, `Restaurant ${dish.restaurant_id} was not found.`, "not_found");
-        }
-        assertOrderable(profile, dish, restaurant);
         const result = await addToCart(profile, {
           dish_id: dishId,
           quantity: input.quantity,

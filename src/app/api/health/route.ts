@@ -1,13 +1,42 @@
+import { connection } from "next/server";
+import { pingDb } from "@/lib/db";
 import { catalogueCounts } from "@/lib/seed";
 import { handleRoute, json } from "@/lib/http";
 
 export async function GET(request: Request) {
   return handleRoute(request, async () => {
-    const counts = await catalogueCounts();
-    return json({
-      ok: counts.restaurants === 120 && counts.dishes === 3000,
-      restaurants: counts.restaurants,
-      dishes: counts.dishes,
-    });
+    await connection();
+    const groq = Boolean(process.env.GROQ_API_KEY?.trim());
+    if (!groq) {
+      console.warn("GROQ_API_KEY is not set; Genie will use the deterministic planner.");
+    }
+
+    try {
+      const db = await pingDb();
+      const counts = db ? await catalogueCounts() : { restaurants: 0, dishes: 0 };
+      const catalogueOk = counts.restaurants === 120 && counts.dishes === 3000;
+      return json(
+        {
+          ok: db && catalogueOk,
+          db,
+          groq,
+          restaurants: counts.restaurants,
+          dishes: counts.dishes,
+        },
+        db && catalogueOk ? 200 : 503,
+      );
+    } catch (error) {
+      console.error("Health database check failed:", error instanceof Error ? error.message : "unknown");
+      return json(
+        {
+          ok: false,
+          db: false,
+          groq,
+          restaurants: 0,
+          dishes: 0,
+        },
+        503,
+      );
+    }
   });
 }

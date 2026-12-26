@@ -328,6 +328,7 @@ export type ChatStreamHandlers = {
   onText: (chunk: string) => void;
   onTrace: (trace: ToolTrace) => void;
   onPreview?: (preview: PreviewState) => void;
+  onDone?: (info: { model?: string; fallback?: boolean }) => void;
 };
 
 function parseMaybeJson(value: string): unknown {
@@ -353,7 +354,14 @@ function handleChatPayload(payload: unknown, handlers: ChatStreamHandlers) {
     if (type === "preview") return;
   }
 
-  if (type === "cart" || type === "done") {
+  if (type === "cart") {
+    return;
+  }
+  if (type === "done") {
+    handlers.onDone?.({
+      model: str(rec.model) ?? undefined,
+      fallback: typeof rec.fallback === "boolean" ? rec.fallback : undefined,
+    });
     return;
   }
   if (type === "error") {

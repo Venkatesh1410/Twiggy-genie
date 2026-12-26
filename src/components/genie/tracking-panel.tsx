@@ -19,27 +19,30 @@ export function TrackingPanel({
   onCancel: () => void;
 }) {
   return (
-    <Card className="bg-card/95 shadow-lg">
+    <Card className="border-primary/30 bg-card/95 shadow-lg">
       <CardHeader>
         <CardTitle>Order on the way</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-2 text-sm">
         {error ? (
-          <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-destructive" role="alert">
-            {error}
-          </p>
+          <div className="grid gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-destructive" role="alert">
+            <p>{error}</p>
+            <Button type="button" variant="secondary" className="h-10" onClick={onRefresh}>
+              Retry
+            </Button>
+          </div>
         ) : null}
-        <p>
-          Order <span className="font-mono">{order.id}</span>
+        <p className="rounded-md bg-primary/10 px-2 py-1.5 font-medium" role="status">
+          Status: {order.status ?? "checking kitchen…"}
         </p>
-        <p>Status: {order.status ?? "checking kitchen…"}</p>
-        {typeof order.eta === "number" ? <p>ETA {order.eta} min</p> : null}
-        {typeof order.total === "number" ? (
-          <p>
-            Total <Rupee value={order.total} />
-          </p>
-        ) : null}
-        {order.restaurant_name ? <p>{order.restaurant_name}</p> : null}
+        <p className="text-xs text-muted-foreground">
+          Order <span className="font-mono">{order.id}</span>
+          {typeof order.eta === "number" ? ` · ETA ${order.eta} min` : ""}
+          {typeof order.total === "number" ? " · " : ""}
+          {typeof order.total === "number" ? <Rupee value={order.total} /> : null}
+          {order.restaurant_name ? ` · ${order.restaurant_name}` : ""}
+        </p>
+        <p className="text-xs text-muted-foreground">Tracking updates on its own every few seconds.</p>
         <div className="flex flex-wrap gap-2 pt-1">
           <Button type="button" variant="outline" onClick={onRefresh} disabled={busy}>
             Refresh tracking

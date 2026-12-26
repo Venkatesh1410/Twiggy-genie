@@ -30,7 +30,7 @@ export function CartPanel({
     cart.items.reduce((sum, item) => sum + (item.price ?? 0) * item.quantity, 0);
 
   return (
-    <Card className="bg-card/95 shadow-lg backdrop-blur-sm">
+    <Card className={`bg-card/95 shadow-lg backdrop-blur-sm ${stale ? "twiggy-stale-cart" : ""}`}>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <CardTitle>Cart on the table</CardTitle>
         <Button type="button" variant="ghost" size="sm" onClick={onRefresh}>
@@ -40,14 +40,16 @@ export function CartPanel({
       <CardContent className="grid gap-3">
         {error ? (
           <div className="grid gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
-            <p>{error} The cart below is not current. Retry to load it again.</p>
+            <p>{error} This cart is not current. Retry to load it again.</p>
             <Button type="button" variant="secondary" className="h-10" onClick={onRefresh}>
               Retry
             </Button>
           </div>
         ) : null}
         {stale ? (
-          <p className="text-sm text-muted-foreground">Cart refresh failed. Retry before you trust these items.</p>
+          <p className="rounded-md bg-muted px-2 py-1.5 text-sm" role="status">
+            Stale cart. These items are hidden until Retry succeeds.
+          </p>
         ) : null}
         {stale ? null : cart.items.length === 0 ? (
           <p className="text-sm text-muted-foreground">
@@ -61,12 +63,16 @@ export function CartPanel({
                   <div>
                     <p className="font-medium">{item.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {item.dish_id}
+                      {item.quantity} × <Rupee value={item.price} />
                       {item.restaurant_name ? ` · ${item.restaurant_name}` : ""}
                     </p>
                   </div>
                   <p className="font-medium">
-                    <Rupee value={item.price} />
+                    <Rupee
+                      value={
+                        typeof item.price === "number" ? item.price * item.quantity : undefined
+                      }
+                    />
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -79,7 +85,7 @@ export function CartPanel({
                     size="sm"
                     variant="outline"
                     onClick={() => onQuantity(item, Math.max(1, item.quantity - 1))}
-                    disabled={busy || item.quantity <= 1}
+                    disabled={busy || stale || item.quantity <= 1}
                   >
                     −
                   </Button>
@@ -89,7 +95,7 @@ export function CartPanel({
                     size="sm"
                     variant="outline"
                     onClick={() => onQuantity(item, item.quantity + 1)}
-                    disabled={busy}
+                    disabled={busy || stale}
                   >
                     +
                   </Button>
@@ -98,7 +104,7 @@ export function CartPanel({
                     size="sm"
                     variant="ghost"
                     onClick={() => onRemove(item)}
-                    disabled={busy}
+                    disabled={busy || stale}
                   >
                     Remove
                   </Button>
@@ -114,7 +120,9 @@ export function CartPanel({
             {stale ? "—" : <Rupee value={total} />}
           </strong>
         </div>
-        {typeof cart.eta === "number" ? (
+        {stale ? (
+          <p className="text-sm text-muted-foreground">ETA hidden while the cart is stale.</p>
+        ) : typeof cart.eta === "number" ? (
           <p className="text-sm">ETA {cart.eta} min</p>
         ) : (
           <p className="text-sm text-muted-foreground">ETA appears after preview.</p>

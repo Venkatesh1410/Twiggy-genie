@@ -127,6 +127,7 @@ export async function runLlmTurn(input: {
       const usage: LlmUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
       let toolCalls = 0;
       let menuCalls = 0;
+      let searchCalls = 0;
 
       for (let step = 0; step < 8; step += 1) {
         const completion = await groqChat(model, messages, input.allowCartTools);
@@ -158,6 +159,17 @@ export async function runLlmTurn(input: {
             args = JSON.parse(call.function.arguments || "{}") as Record<string, unknown>;
           } catch {
             args = {};
+          }
+          if (name === "search_restaurants") {
+            searchCalls += 1;
+            if (searchCalls > 1) {
+              messages.push({
+                role: "tool",
+                tool_call_id: call.id,
+                content: "Search limit reached. Rank restaurants from the search already returned. Do not search again.",
+              });
+              continue;
+            }
           }
           if (name === "get_menu") {
             menuCalls += 1;

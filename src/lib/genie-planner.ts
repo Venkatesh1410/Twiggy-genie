@@ -32,6 +32,7 @@ type RestaurantHit = {
   city: string;
   cuisine: string;
   is_open: boolean;
+  rating?: number;
   eta_minutes?: number | null;
   lat?: number;
   lng?: number;
@@ -57,7 +58,7 @@ async function emitTool(
   emit: PlannerEmit,
   name: string,
   args: Record<string, unknown>,
-  options?: { allowPlaceOrder?: boolean },
+  options?: { allowPlaceOrder?: boolean; allowHighValueConfirm?: boolean },
 ): Promise<ToolInvokeResult> {
   const id = `${name}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`;
   emit({ type: "tool_call", id, name, args, status: "running" });
@@ -103,43 +104,33 @@ function dishEta(restaurantEta: number | null | undefined, prep: number): number
   return prep + travel;
 }
 
-export async function collectCandidates(
-  mcp: GenieMcpSession,
-  emit: PlannerEmit,
+function rankRestaurants(restaurants: RestaurantHit[], parsed: ParsedRequest): RestaurantHit[] {
+  const wantsDessert = parsed.cuisine === "Desserts";
+  return [...restaurants].sort((a, b) => {
+    if (!wantsDessert) {
+      const dessertA = a.cuisine === "Desserts" ? 1 : 0;
+      const dessertB = b.cuisine === "Desserts" ? 1 : 0;
+      if (dessertA !== dessertB) return dessertA - dessertB;
+    }
+    if (parsed.maxEta != null) {
+      const eta = (a.eta_minutes ?? 99) - (b.eta_minutes ?? 99);
+      if (eta !== 0) return eta;
+    }
+    const rating = (b.rating ?? 0) - (a.rating ?? 0);
+    if (rating !== 0) return rating;
+    return (a.eta_minutes ?? 99) - (b.eta_minutes ?? 99);
+  });
+}
+
+function dishesFromMenus(
+  menus: Array<{ restaurant: RestaurantHit; dishes: Array<Record<string, unknown>> }>,
   user: UserProfile,
   parsed: ParsedRequest,
-  options: { relaxDish?: boolean; relaxCuisine?: boolean; excludeDishIds?: string[] } = {},
-): Promise<{ candidates: CandidateDish[]; restaurantMiss: boolean; searchedName: string | null }> {
-  const searchArgs: Record<string, unknown> = {
-    city: user.city ?? undefined,
-    orderable: true,
-    veg: user.diet === "veg" || user.diet === "jain" ? true : undefined,
-  };
-  if (!options.relaxCuisine && parsed.cuisine) searchArgs.cuisine = parsed.cuisine;
-  if (parsed.restaurantQuery) searchArgs.query = parsed.restaurantQuery;
-
-  const search = await emitTool(mcp, emit, "search_restaurants", searchArgs);
-  let restaurants = asRestaurants(search.data).filter((row) => row.is_open !== false);
-
-  if (parsed.restaurantQuery) {
-    const needle = parsed.restaurantQuery.trim().toLowerCase();
-    restaurants = restaurants.filter((row) => row.name.trim().toLowerCase().includes(needle));
-    if (restaurants.length === 0) {
-      return { candidates: [], restaurantMiss: true, searchedName: parsed.restaurantQuery };
-    }
-  }
-
+  options: { relaxDish?: boolean; excludeDishIds?: string[] },
+): CandidateDish[] {
   const candidates: CandidateDish[] = [];
-  const ranked = [...restaurants].sort((a, b) => {
-    const etaA = a.eta_minutes ?? 99;
-    const etaB = b.eta_minutes ?? 99;
-    return etaA - etaB;
-  });
-  const limit = Math.min(ranked.length, 3);
-  for (const restaurant of ranked.slice(0, limit)) {
-    const menu = await emitTool(mcp, emit, "get_menu", { restaurant_id: restaurant.id });
-    if (menu.isError) continue;
-    for (const dish of asDishes(menu.data)) {
+  for (const { restaurant, dishes } of menus) {
+    for (const dish of dishes) {
       const dishId = String(dish.dish_id ?? dish.id ?? "");
       const name = String(dish.name ?? "");
       const allergens = Array.isArray(dish.allergens) ? dish.allergens.map(String) : [];
@@ -184,9 +175,77 @@ export async function collectCandidates(
       });
     }
   }
-
   candidates.sort((a, b) => scoreCandidate(b, parsed) - scoreCandidate(a, parsed));
-  return { candidates, restaurantMiss: false, searchedName: parsed.restaurantQuery };
+  return candidates;
+}
+
+export async function collectCandidates(
+  mcp: GenieMcpSession,
+  emit: PlannerEmit,
+  user: UserProfile,
+  parsed: ParsedRequest,
+  options: { relaxDish?: boolean; relaxCuisine?: boolean; excludeDishIds?: string[] } = {},
+): Promise<{
+  candidates: CandidateDish[];
+  restaurantMiss: boolean;
+  searchedName: string | null;
+  cuisineMiss: boolean;
+  relaxedDish: boolean;
+}> {
+  const searchArgs: Record<string, unknown> = {
+    city: user.city ?? undefined,
+    orderable: true,
+    veg: user.diet === "veg" || user.diet === "jain" ? true : undefined,
+  };
+  if (parsed.restaurantQuery) searchArgs.query = parsed.restaurantQuery;
+
+  const search = await emitTool(mcp, emit, "search_restaurants", searchArgs);
+  let restaurants = asRestaurants(search.data).filter((row) => row.is_open !== false);
+
+  if (parsed.restaurantQuery) {
+    const needle = parsed.restaurantQuery.trim().toLowerCase();
+    restaurants = restaurants.filter((row) => row.name.trim().toLowerCase().includes(needle));
+    if (restaurants.length === 0) {
+      return {
+        candidates: [],
+        restaurantMiss: true,
+        searchedName: parsed.restaurantQuery,
+        cuisineMiss: false,
+        relaxedDish: false,
+      };
+    }
+  }
+
+  let cuisineMiss = false;
+  if (!options.relaxCuisine && parsed.cuisine) {
+    const cuisine = parsed.cuisine.trim().toLowerCase();
+    const matched = restaurants.filter((row) => row.cuisine.trim().toLowerCase() === cuisine);
+    if (matched.length > 0) restaurants = matched;
+    else cuisineMiss = true;
+  }
+
+  const menus: Array<{ restaurant: RestaurantHit; dishes: Array<Record<string, unknown>> }> = [];
+  const ranked = rankRestaurants(restaurants, parsed);
+  for (const restaurant of ranked.slice(0, Math.min(ranked.length, 3))) {
+    const menu = await emitTool(mcp, emit, "get_menu", { restaurant_id: restaurant.id });
+    if (menu.isError) continue;
+    menus.push({ restaurant, dishes: asDishes(menu.data) });
+  }
+
+  let candidates = dishesFromMenus(menus, user, parsed, options);
+  let relaxedDish = false;
+  if (candidates.length === 0 && parsed.dish && !options.relaxDish && parsed.spiceMin == null) {
+    candidates = dishesFromMenus(menus, user, parsed, { ...options, relaxDish: true });
+    relaxedDish = candidates.length > 0;
+  }
+
+  return {
+    candidates,
+    restaurantMiss: false,
+    searchedName: parsed.restaurantQuery,
+    cuisineMiss,
+    relaxedDish,
+  };
 }
 
 async function previewAndWait(
@@ -194,9 +253,13 @@ async function previewAndWait(
   emit: PlannerEmit,
   highValueConfirmed: boolean,
 ): Promise<{ text: string; preview: Record<string, unknown>; awaiting: "yes" | "high_value" }> {
-  const preview = await emitTool(mcp, emit, "preview_order", {
-    high_value_confirmed: highValueConfirmed,
-  });
+  const preview = await emitTool(
+    mcp,
+    emit,
+    "preview_order",
+    { high_value_confirmed: highValueConfirmed },
+    { allowHighValueConfirm: true },
+  );
   const payload = preview.data;
   emit({
     type: "preview",
@@ -294,37 +357,16 @@ export async function runDeterministicPlanner(input: {
     return { text: ask.question, preview: null, confirmation_id: null, awaiting: null };
   }
 
-  if (parsed.restaurantQuery) {
-    const exact = await emitTool(mcp, emit, "search_restaurants", {
-      query: parsed.restaurantQuery,
-      city: user.city ?? undefined,
-      orderable: true,
-    });
-    const hits = asRestaurants(exact.data);
-    if (hits.length === 0) {
-      const nearby = await emitTool(mcp, emit, "search_restaurants", {
-        query: "Spice House",
-        orderable: true,
-      });
-      const names = asRestaurants(nearby.data)
-        .map((row) => `${row.name} (${row.city})`)
-        .slice(0, 4);
-      const hint = names.length ? ` Nearby names: ${names.join(", ")}.` : "";
-      return {
-        text: `I could not find a restaurant named "${parsed.restaurantQuery}". I will not substitute a different id.${hint} Which restaurant or dish should I use?`,
-        preview: null,
-        confirmation_id: null,
-        awaiting: null,
-      };
-    }
+  const found = await collectCandidates(mcp, emit, user, parsed);
+  if (found.restaurantMiss) {
+    return {
+      text: `I could not find a restaurant named "${parsed.restaurantQuery}". I will not substitute a different id. Which restaurant or dish should I use?`,
+      preview: null,
+      confirmation_id: null,
+      awaiting: null,
+    };
   }
-
-  let found = await collectCandidates(mcp, emit, user, parsed);
-  let usedAlternative = false;
-  if (found.candidates.length === 0 && parsed.spiceMin == null) {
-    found = await collectCandidates(mcp, emit, user, parsed, { relaxDish: true, relaxCuisine: true });
-    usedAlternative = true;
-  }
+  const usedAlternative = found.relaxedDish || found.cuisineMiss;
 
   if (found.candidates.length === 0) {
     return {
@@ -459,7 +501,7 @@ async function handleFollowUp(input: {
 
   if (parsed.wantsBest && current && current.dish_id === choice.dish_id && current.quantity === 1) {
     return {
-      text: `Best option: ${current.name}, ₹${current.unit_price}. It keeps the earlier limits. Reply yes to place.`,
+      text: summaryReply(choice, user),
       preview: null,
       confirmation_id: null,
       awaiting: null,
@@ -480,11 +522,22 @@ async function handleFollowUp(input: {
   }
   const previewed = await previewAndWait(mcp, emit, false);
   return {
-    text: shortRecommendation(choice, 1, user),
+    text: parsed.wantsSummary || parsed.wantsBest ? summaryReply(choice, user) : shortRecommendation(choice, 1, user),
     preview: previewed.preview,
     confirmation_id: (previewed.preview.confirmation_id as string | null) ?? null,
     awaiting: previewed.awaiting,
   };
+}
+
+function summaryReply(choice: CandidateDish, user: UserProfile): string {
+  const safe = [
+    user.diet === "veg" || choice.veg_type === "veg" ? "vegetarian" : choice.veg_type,
+    user.allergens.includes("peanut") ? "no peanuts" : null,
+    choice.spice_level >= 3 ? "spicy" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+  return `Best option: ${choice.name} from ${choice.restaurant_name}. ₹${choice.price}, ETA ${choice.eta_minutes ?? "?"} min, ${safe}. Reply yes to place.`;
 }
 
 export { previewAndWait, emitTool };

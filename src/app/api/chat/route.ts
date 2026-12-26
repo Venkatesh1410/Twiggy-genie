@@ -1,11 +1,16 @@
+import { connection } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { AppError } from "@/lib/errors";
 import { runGenieTurn } from "@/lib/genie";
 import { handleRoute, readJson } from "@/lib/http";
 
 export async function POST(request: Request) {
+  await connection();
   return handleRoute(request, async () => {
     const user = await requireUser(request);
+    if (!process.env.GROQ_API_KEY?.trim()) {
+      console.warn("GROQ_API_KEY is not set; Genie will use the deterministic planner.");
+    }
     const body = await readJson(request);
     const message = String(body.message ?? body.text ?? "").trim();
     if (!message) {

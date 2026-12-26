@@ -4,13 +4,19 @@ Twiggy Genie lets you order food from the website or from any AI assistant over 
 
 ## Live demo, MCP, and eval token
 
-The live URL is not up yet. After publish, it will be the GitHub homepage for this repo.
+The live host is `https://twiggy-genie-chi-seven.vercel.app`.
 
-- Website: the live URL, once published
-- MCP: `POST /mcp` with `Authorization: Bearer <token>`
-- Eval token: `POST /api/eval/token`
+- Website: `https://twiggy-genie-chi-seven.vercel.app`
+- MCP: `POST https://twiggy-genie-chi-seven.vercel.app/mcp` with `Authorization: Bearer <token>`
+- Eval token: `POST https://twiggy-genie-chi-seven.vercel.app/api/eval/token`
 
-The eight MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. `place_order` needs a confirmation id from `preview_order`. Guardrails run in code on add, preview, and place. The latest planner eval is 45/45, 0 constraint violations.
+```bash
+export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
+```
+
+The eight MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. `place_order` needs a confirmation id from `preview_order`. Guardrails run in code on add, preview, and place.
+
+A live probe on 2026-12-26 against that host returned a token from `POST /api/eval/token` and listed those eight tools from `POST /mcp`. `GROQ_API_KEY` is not set on the Vercel project, so live Genie uses the deterministic planner.
 
 ## Restaurant entrance and order table
 
@@ -18,13 +24,125 @@ The eight MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_c
 
 ![Order table with Genie chat and cart](docs/images/table.png)
 
+![Tracking after Yes](docs/images/tracking.png)
+
 ## 60-second try path
 
-1. Open the live link. The dusk street and login card are on the first screen.
-2. Sign in, then swipe up, press **Enter Twiggy**, or **Skip animation**.
+1. Open `https://twiggy-genie-chi-seven.vercel.app`. The dusk street and login card are on the first screen.
+2. Sign in with `demo@twiggy.local` / `twiggy-demo`, then swipe up, press **Enter Twiggy**, or **Skip animation**.
 3. Ask Genie for a dish, or use Menu fallback.
 4. Check the cart preview: price, allergens, ETA, and total.
 5. Press **Yes**, or type a plain `yes`. The order is placed only after that confirmation.
+6. Tracking appears after Yes.
+
+## Submission checklist
+
+Run these checks on `https://twiggy-genie-chi-seven.vercel.app`. Mark each one only after it is observed on that live host.
+
+1. Street page opens at `https://twiggy-genie-chi-seven.vercel.app`.
+2. Demo login works: `demo@twiggy.local` / `twiggy-demo`.
+3. The spicy vegetarian request returns a spicy dish. Use: `order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian`.
+4. `better option` stays spicy, vegetarian, no peanut, under ₹300, and ETA ≤ 30.
+5. `summarize and tell the best option` does not increase quantity.
+6. The chat reply is short.
+7. `GET /api/me` and `GET /api/cart` succeed after login.
+8. Preview appears, and `yes` places the order.
+9. Tracking appears after Yes.
+10. `POST /api/eval/token` works.
+11. `POST /mcp` lists the 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+12. Mobile layout has no overlap.
+13. `npm test` passes.
+14. `npm run eval` passes, and Groq numbers are recorded if `GROQ_API_KEY` is available.
+
+Checks 13–14 ran on the build machine: `npm test` passed 49/49, and the planner eval passed 45/45. Groq numbers stay unrecorded while `GROQ_API_KEY` is unset. Live checks 1–12 are marked only after the current deploy is retested.
+
+### Curl: demo login, `/api/me`, and `/api/cart`
+
+```bash
+export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
+
+TOKEN=$(curl -sS -X POST "$TWIGGY_URL/api/auth/login" \
+  -H "content-type: application/json" \
+  -d '{"email":"demo@twiggy.local","password":"twiggy-demo"}' | jq -r .token)
+
+curl -sS "$TWIGGY_URL/api/me" \
+  -H "authorization: Bearer $TOKEN"
+
+curl -sS "$TWIGGY_URL/api/cart" \
+  -H "authorization: Bearer $TOKEN"
+```
+
+### Curl: spicy request, better option, summarize, and yes
+
+```bash
+export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
+
+TOKEN=$(curl -sS -X POST "$TWIGGY_URL/api/auth/login" \
+  -H "content-type: application/json" \
+  -d '{"email":"demo@twiggy.local","password":"twiggy-demo"}' | jq -r .token)
+
+curl -sS -X POST "$TWIGGY_URL/api/chat" \
+  -H "authorization: Bearer $TOKEN" \
+  -H "content-type: application/json" \
+  -H "accept: text/event-stream, application/json" \
+  -d '{"message":"order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian"}'
+
+curl -sS "$TWIGGY_URL/api/cart" -H "authorization: Bearer $TOKEN"
+
+curl -sS -X POST "$TWIGGY_URL/api/chat" \
+  -H "authorization: Bearer $TOKEN" \
+  -H "content-type: application/json" \
+  -H "accept: text/event-stream, application/json" \
+  -d '{"message":"better option"}'
+
+curl -sS "$TWIGGY_URL/api/cart" -H "authorization: Bearer $TOKEN"
+
+curl -sS -X POST "$TWIGGY_URL/api/chat" \
+  -H "authorization: Bearer $TOKEN" \
+  -H "content-type: application/json" \
+  -H "accept: text/event-stream, application/json" \
+  -d '{"message":"summarize and tell the best option"}'
+
+curl -sS "$TWIGGY_URL/api/cart" -H "authorization: Bearer $TOKEN"
+
+curl -sS -X POST "$TWIGGY_URL/api/chat" \
+  -H "authorization: Bearer $TOKEN" \
+  -H "content-type: application/json" \
+  -H "accept: text/event-stream, application/json" \
+  -d '{"message":"yes"}'
+```
+
+After `yes`, open the website and confirm tracking is visible.
+
+### Curl: eval token
+
+```bash
+export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
+
+curl -sS -X POST "$TWIGGY_URL/api/eval/token" \
+  -H "content-type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+The response is `{"token":"..."}`.
+
+### Curl: MCP tools/list
+
+```bash
+export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
+
+TOKEN=$(curl -sS -X POST "$TWIGGY_URL/api/eval/token" \
+  -H "content-type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' | jq -r .token)
+
+curl -sS -X POST "$TWIGGY_URL/mcp" \
+  -H "authorization: Bearer $TOKEN" \
+  -H "content-type: application/json" \
+  -H "accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+The listed names must be exactly `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
 
 ## What the brief asked for
 
@@ -57,25 +175,31 @@ Genie does not call the public URL. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Eval results
 
-Date: 2026-12-23  
-Commit at run time: `c0fcc75`  
-Model: `deterministic-planner`
+These numbers were measured on 2026-12-26 from `docs/eval-results.json`.
+
+Date: 2026-12-26T06:44:00.284Z  
+Commit recorded in the eval file: `fc24abf` plus the working-tree Genie and backend fixes in this commit  
+Model: `deterministic-planner`  
+Fallback: `true`  
+Base URL at run time: `http://127.0.0.1:43147`
 
 | Metric | Value |
 | --- | --- |
 | Task success | 45/45 = 1.00 |
 | Constraint violations | 0 |
-| Average tool calls | 17 |
-| Average latency | 161.7 ms |
+| Average tool calls | 3.91 |
+| Average latency | 4597.8 ms |
 | Cost | $0 |
 
-The judge reads `GET /api/cart` and `GET /api/orders`. Groq numbers were not measured because `GROQ_API_KEY` was unset on the build machine. Full notes: [docs/EVAL.md](docs/EVAL.md).
+The judge reads `GET /api/cart` and `GET /api/orders`. These are planner numbers. Groq numbers were not measured because `GROQ_API_KEY` was unset. Latency is higher than the older local PGlite run because this eval talked to Neon. Full notes: [docs/EVAL.md](docs/EVAL.md).
 
 ## One real failure and the fix
 
-The first full eval scored 44/45. Intent 1, the spicy vegetarian peanut request under ₹300, stored an empty cart because the planner treated `300` as a quantity. Intent 5 later failed because Pune has no paneer biryani and the planner never asked about a total above ₹2000.
+Before commit `fc24abf`, `better option` was parsed as a new request. The cart was already full, so Genie acted without the earlier spicy, ₹300, peanut, vegetarian, and 30-minute limits.
 
-Fixes: parse quantity only from dish counts, require intent 1 to store a safe cart at or under ₹300, fall back to a related paneer dish, and ask again when 10 plates would cross ₹2000. After that, intent 1 stored Mysore Masala Dosa at ₹272, and intent 5 asked about ₹3410 without placing.
+Fix in `fc24abf`: save those constraints on `genie_sessions`, merge them on follow-up, keep spice at 3 or higher, and do not raise quantity. After the spicy request, `better option` stored a spicy vegetarian dish under ₹300, and `summarize and tell the best option` kept quantity 1.
+
+Git does not contain a 44/45 eval artifact. Every committed `docs/eval-results.json` is 45/45. The quantity parser already refuses to treat `300` as a dish count.
 
 ## Guardrails
 
@@ -98,26 +222,6 @@ Fixes: parse quantity only from dish counts, require intent 1 to store a safe ca
 4. `preview_order` returns a `cfm_…` confirmation id bound to that user, cart hash, profile hash, and a 10-minute expiry.
 5. `place_order` succeeds only with that unused id. A reused id, another user's id, or a cart changed after preview fails.
 6. Orders above ₹2000 need a second preview before an id is issued.
-
-```bash
-curl -sS -X POST "$TWIGGY_URL/api/eval/token" \
-  -H "content-type: application/json" \
-  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
-```
-
-The response is `{"token":"..."}`.
-
-```bash
-TOKEN=$(curl -sS -X POST "$TWIGGY_URL/api/eval/token" \
-  -H "content-type: application/json" \
-  -d '{"diet":"veg","allergens":[],"city":"Bengaluru","budget":500}' | jq -r .token)
-
-curl -sS -X POST "$TWIGGY_URL/mcp" \
-  -H "authorization: Bearer $TOKEN" \
-  -H "content-type: application/json" \
-  -H "accept: application/json, text/event-stream" \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
-```
 
 ## Local setup, env example, test login
 

@@ -102,7 +102,7 @@ export async function runGenieTurn(input: {
           parsed,
         });
         text = planned.text;
-        if (!(parsed.wantsSummary && !parsed.wantsBetter && !parsed.wantsBest)) {
+        if (planned.preview || planned.confirmation_id || planned.awaiting) {
           session.preview = planned.preview;
           session.confirmation_id = planned.confirmation_id;
           session.awaiting = planned.awaiting;
@@ -155,7 +155,7 @@ export async function runGenieTurn(input: {
           parsed,
         });
         text = planned.text;
-        if (!(parsed.wantsSummary && !parsed.wantsBetter)) {
+        if (planned.preview || planned.confirmation_id || planned.awaiting) {
           session.preview = planned.preview;
           session.confirmation_id = planned.confirmation_id;
           session.awaiting = planned.awaiting;
@@ -230,6 +230,9 @@ export async function runGenieTurn(input: {
       text,
       confirmation_id: session.confirmation_id,
       awaiting: session.awaiting,
+      model,
+      fallback,
+      cost_usd: usage.total_tokens ? estimateGroqCostUsd(usage, model) : 0,
     });
 
     return {

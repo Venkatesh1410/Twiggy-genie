@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { newId } from "./auth";
-import { getCart, getDish, getRestaurant } from "./commerce";
+import { getCart, getRestaurant } from "./commerce";
 import { query, transaction } from "./db";
 import { AppError } from "./errors";
 import { etaMinutes, resolveUserPin } from "./eta";
@@ -54,11 +54,18 @@ async function assertCartOrderable(user: UserProfile, cart: CartView) {
     throw new AppError(404, `Restaurant ${cart.restaurant_id} was not found.`, "not_found");
   }
   for (const item of cart.items) {
-    const dish = await getDish(item.dish_id);
-    if (!dish) {
-      throw new AppError(404, `Dish ${item.dish_id} was not found.`, "not_found");
-    }
-    assertOrderable(user, dish, restaurant);
+    assertOrderable(
+      user,
+      {
+        id: item.dish_id,
+        name: item.name,
+        veg_type: item.veg_type,
+        jain_friendly: item.jain_friendly,
+        allergens: item.allergens,
+        restaurant_id: cart.restaurant_id,
+      },
+      restaurant,
+    );
   }
   return restaurant;
 }

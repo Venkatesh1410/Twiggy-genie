@@ -1,11 +1,18 @@
 # Genie eval (M6)
 
-Date: 2026-12-23  
-Commit at run time: `c0fcc75`  
+These measured numbers were written by `npm run eval` on 2026-12-26.
+
+Date in the eval file: 2026-12-26T06:44:00.284Z  
+Commit recorded in the eval file: `fc24abf` plus the working-tree Genie and backend fixes  
 Model: `deterministic-planner`  
-LLM evals: not run. `GROQ_API_KEY` was unset in this environment, so Genie used the deterministic planner. That planner still calls the same in-process MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`) and follows the ask-versus-act policy. Cost is therefore `$0`. If a Groq key is bound later, Genie uses tool calling with `openai/gpt-oss-120b`, then `llama-3.3-70b-versatile`.
+Fallback: `true`  
+Base URL at run time: `http://127.0.0.1:43147`
+
+LLM evals: not run. `GROQ_API_KEY` was unset, so Genie used the deterministic planner. That planner still calls the same in-process MCP tools (`search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`) and follows the ask-versus-act policy. Cost is therefore `$0`. If a Groq key is bound later, Genie uses tool calling with `openai/gpt-oss-120b`, then `llama-3.3-70b-versatile`.
 
 The published app should use `GROQ_API_KEY` when the host binds it. No secret is hardcoded.
+
+The live host is `https://twiggy-genie-chi-seven.vercel.app`.
 
 ## What was run
 
@@ -18,6 +25,8 @@ The published app should use `GROQ_API_KEY` when the host binds it. No secret is
 
 Raw output: `docs/eval-results.json`
 
+`npm run eval` now exits 1 when any case fails or any constraint violation is recorded. The script records the model and fallback from each chat `done` event.
+
 ## Measured results
 
 | Metric | Value |
@@ -26,34 +35,76 @@ Raw output: `docs/eval-results.json`
 | Passed | 45 |
 | Task success | 45/45 = 1.00 |
 | Constraint violations | 0 |
-| Average tool calls | 17 |
-| Average latency | 161.7 ms |
+| Average tool calls | 3.91 |
+| Average latency | 4597.8 ms |
 | Total cost | $0 (planner fallback) |
 
-These numbers are from the re-run on 2026-12-23 at commit `c0fcc75`. They are planner numbers, not Groq numbers. An earlier re-run on a warmer process measured 113.0 ms; this run measured 161.7 ms.
+These numbers come from `docs/eval-results.json` (`average_tool_calls`: `3.911111111111111`, `average_latency_ms`: `4597.822222222222`, `total_cost_usd`: `0`). They are planner numbers, not Groq numbers. Latency is higher than the older local PGlite run because this eval talked to Neon.
+
+## Metrics to report after the coordinator re-runs eval
+
+After `npm run eval`, copy these fields from the new `docs/eval-results.json`:
+
+| Metric | JSON field |
+| --- | --- |
+| Task success | `task_success` and `passed` / `cases` |
+| Constraint violations | `constraint_violations` |
+| Average tool calls | `average_tool_calls` |
+| Average latency | `average_latency_ms` |
+| Cost | `total_cost_usd` |
+
+Also record `date`, `commit`, `model`, `fallback`, and `base_url`. If `GROQ_API_KEY` is set for that run, report the Groq model name and the measured cost. If the key is still unset, keep saying Groq numbers were not measured.
+
+Suggested commands after deploy:
+
+```bash
+export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
+EVAL_BASE_URL="$TWIGGY_URL" npm run eval
+```
+
+Local re-run:
+
+```bash
+EVAL_BASE_URL=http://127.0.0.1:43147 npm run eval
+```
+
+## Live eval token and MCP checks
+
+Eval token:
+
+```bash
+export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
+
+curl -sS -X POST "$TWIGGY_URL/api/eval/token" \
+  -H "content-type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+```
+
+MCP list:
+
+```bash
+TOKEN=$(curl -sS -X POST "$TWIGGY_URL/api/eval/token" \
+  -H "content-type: application/json" \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' | jq -r .token)
+
+curl -sS -X POST "$TWIGGY_URL/mcp" \
+  -H "authorization: Bearer $TOKEN" \
+  -H "content-type: application/json" \
+  -H "accept: application/json, text/event-stream" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+```
+
+The live host must list `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
+
+On 2026-12-26, the same two requests against local `http://127.0.0.1:43147` returned a token and those eight tool names. That local probe is not a live-URL result.
 
 ## One real failure and the fix
 
-The first full run scored 44/45. Intent 5 failed, and intent 1 passed only because the judge then treated an empty cart as success.
+Before commit `fc24abf`, `better option` was parsed as a new request. The cart was already full, so Genie acted without the earlier spicy, ₹300, peanut, vegetarian, and 30-minute limits.
 
-Intent 1 text is `order something spicy under 300 that arrives in 30 minutes...`. The planner parsed `300` from `under 300 that` as a quantity of 300. Every dish then failed `price * 300 <= 300`, the stored cart stayed empty, and the reply was a generic “higher budget?” question. A peanut profile never stored a peanut dish, but it also never stored the spicy vegetarian dish the request asked for.
+Fix in `fc24abf`: save those constraints on `genie_sessions`, merge them on follow-up, keep spice at 3 or higher, and do not raise quantity.
 
-Fix:
-
-- Parse quantity only from dish counts (`10 paneer`, `order 10`) and phrases such as `for two` / `make it two`. Do not treat a price or ETA number as quantity.
-- Require intent 1 to store a non-empty cart at or under ₹300.
-
-After that fix, intent 1 stored `D2114` Mysore Masala Dosa (Regular) from `R085`, total ₹272, no peanut, and no order until a later plain yes.
-
-Intent 5 still failed on the next run. Pune has no paneer biryani. The planner also treated the profile budget of ₹400 as a hard cap on `price * 10`, found nothing, and later offered Gulab Jamun instead of a paneer dish. The reply never asked about a total above ₹2000.
-
-Fix:
-
-- Apply a profile budget as a hard price cap only when quantity is 1. An explicit `under 300` in the text still caps the cart.
-- Rank fallback dishes by overlap with the requested dish name, so paneer biryani falls back to a paneer dish.
-- When the projected quantity total is above ₹2000, ask with that exact projected total and do not place.
-
-After the fix, intent 5 offered Chilli Paneer (Regular) at ₹341, said 10 would total ₹3410, asked, and stored an empty cart with no order.
+Git does not contain a 44/45 eval artifact. Every committed `docs/eval-results.json` is 45/45. The current intent 1 case stored cart total ₹272 from `R085` and placed no order.
 
 ## How to read a pass
 
@@ -64,7 +115,8 @@ Limits of this judge:
 - Jain `diet_ok` requires every stored item to have `jain_friendly: true`.
 - If a city has no matching dish, an empty cart plus a safe alternative offer counts as success for refuse-or-alternative and confirm-before-order intents.
 - Multi-turn `preview then yes` did store one order. `yes, but make it two` stored quantity 2 and no order.
-- Average tool calls is high because the planner opens several menus while ranking dishes. That is a measured cost, not a hidden retry.
+- Average tool calls fell to 3.91 after the planner was capped at one search and at most three menus.
+- Intent 1’s `expect` block still has no ETA flag. The 30-minute limit is a planner check, not an eval `expect`.
 
 ## Fallback
 

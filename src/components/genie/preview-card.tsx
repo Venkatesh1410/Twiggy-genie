@@ -23,7 +23,7 @@ export function PreviewCard({
   onRepreview: () => void;
 }) {
   return (
-    <Card className="border-primary/40 bg-card/95 shadow-lg">
+    <Card className="twiggy-preview border-primary bg-card shadow-xl">
       <CardHeader>
         <CardTitle>Preview before the kitchen starts</CardTitle>
       </CardHeader>
@@ -70,7 +70,7 @@ export function PreviewCard({
             This order is ₹2,000 or more. I confirm the high-value total.
           </label>
         ) : null}
-        <div className="flex flex-wrap gap-2">
+        <div className="grid gap-2">
           {preview.high_value && !preview.confirmation_id ? (
             <Button
               type="button"
@@ -80,20 +80,21 @@ export function PreviewCard({
             >
               Preview again
             </Button>
-          ) : null}
-          <Button
-            type="button"
-            className="h-10 min-w-24"
-            onClick={onYes}
-            disabled={
-              busy ||
-              !preview.confirmation_id ||
-              (preview.high_value && !highValueConfirmed)
-            }
-          >
-            Yes
-          </Button>
-          <Button type="button" variant="outline" onClick={onDismiss}>
+          ) : (
+            <Button
+              type="button"
+              className="twiggy-yes h-12 w-full"
+              onClick={onYes}
+              disabled={
+                busy ||
+                !preview.confirmation_id ||
+                (preview.high_value && !highValueConfirmed)
+              }
+            >
+              Yes
+            </Button>
+          )}
+          <Button type="button" variant="outline" className="h-10" onClick={onDismiss}>
             Keep editing
           </Button>
         </div>

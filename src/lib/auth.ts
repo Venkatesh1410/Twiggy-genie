@@ -240,9 +240,20 @@ export async function login(input: {
 
 export async function createEvalUser(input: Record<string, unknown>): Promise<{ token: string; user: UserProfile }> {
   const id = newId("eval");
-  await query(
-    `INSERT INTO users (id, email, password_hash, name, address, city, lat, lng, diet, allergens, budget, is_eval)
-     VALUES ($1,NULL,NULL,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,TRUE)`,
+  const token = newToken();
+  const expires = new Date(Date.now() + tokenTtlMs());
+  const result = await query<UserRow>(
+    `WITH new_user AS (
+       INSERT INTO users (id, email, password_hash, name, address, city, lat, lng, diet, allergens, budget, is_eval)
+       VALUES ($1,NULL,NULL,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,TRUE)
+       RETURNING *
+     ), new_cart AS (
+       INSERT INTO carts (user_id) SELECT id FROM new_user
+     ), new_token AS (
+       INSERT INTO auth_tokens (id, user_id, token_hash, expires_at)
+       SELECT $10, id, $11, $12 FROM new_user
+     )
+     SELECT * FROM new_user`,
     [
       id,
       optionalString(input.name) ?? "Eval user",
@@ -253,13 +264,14 @@ export async function createEvalUser(input: Record<string, unknown>): Promise<{ 
       parseDiet(input.diet, "nonveg"),
       JSON.stringify(parseAllergens(input.allergens)),
       optionalNumber(input.budget) ?? null,
+      newId("tok"),
+      hashToken(token),
+      expires.toISOString(),
     ],
   );
-  await query(`INSERT INTO carts (user_id) VALUES ($1)`, [id]);
-  const user = await getUserById(id);
+  const user = result.rows[0] ? mapUser(result.rows[0]) : null;
   if (!user) throw new AppError(500, "Failed to create eval user.", "eval_failed");
-  const issued = await issueToken(id);
-  return { token: issued.token, user };
+  return { token, user };
 }
 
 export async function updateProfile(userId: string, input: ProfileInput): Promise<UserProfile> {

@@ -45,6 +45,15 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.equal(orders.length, 0);
   });
 
+  test("hello asks one question and does not place", async () => {
+    const { user } = await freshUser({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 400 });
+    const turn = await genie.runGenieTurn({ user, message: "hello" });
+    assert.match(turn.text, /\?/);
+    assert.equal(turn.placed, false);
+    const cart = await commerce.getCart(user);
+    assert.equal(cart.items.length, 0);
+  });
+
   test("make it two with empty cart asks", async () => {
     const { user } = await freshUser({ diet: "veg", allergens: [], city: "Pune", budget: 400 });
     const turn = await genie.runGenieTurn({ user, message: "make it two" });
@@ -150,8 +159,11 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.ok(firstDish.spice_level >= 3);
     assert.equal(firstDish.allergens.map((value) => value.toLowerCase()).includes("peanut"), false);
     assert.ok(firstDish.price <= 300);
+    assert.ok((firstCart.eta_minutes ?? 99) <= 30);
     const firstMenus = first.events.filter((event) => event.type === "tool_call" && event.name === "get_menu");
+    const firstSearches = first.events.filter((event) => event.type === "tool_call" && event.name === "search_restaurants");
     assert.ok(firstMenus.length <= 3);
+    assert.equal(firstSearches.length, 1);
 
     const better = await genie.runGenieTurn({ user, message: "tell me a better option" });
     assert.equal(better.placed, false);
@@ -167,14 +179,18 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.equal(betterDish.allergens.map((value) => value.toLowerCase()).includes("peanut"), false);
     assert.ok((betterCart.total ?? betterDish.price) <= 300);
     const betterMenus = better.events.filter((event) => event.type === "tool_call" && event.name === "get_menu");
+    const betterSearches = better.events.filter((event) => event.type === "tool_call" && event.name === "search_restaurants");
     assert.ok(betterMenus.length <= 3);
+    assert.ok(betterSearches.length <= 1);
+    assert.ok((betterCart.eta_minutes ?? 99) <= 30);
 
     const summary = await genie.runGenieTurn({
       user,
       message: "these messages look too big....summarize and tell the best option",
     });
     assert.equal(summary.placed, false);
-    assert.ok(summary.text.split(/(?<=\.)\s+/).length <= 3);
+    const summarySentences = summary.text.split(/(?<=\.)\s+/).filter(Boolean);
+    assert.ok(summarySentences.length >= 2 && summarySentences.length <= 3);
     const summaryCart = await commerce.getCart(user);
     assert.equal(summaryCart.items.length, 1);
     assert.equal(summaryCart.items[0]?.quantity, 1);
@@ -182,6 +198,41 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.ok(summaryDish);
     assert.ok(summaryDish.spice_level >= 3);
     assert.equal(/rasmalai/i.test(summaryDish.name), false);
+    const summaryMenus = summary.events.filter((event) => event.type === "tool_call" && event.name === "get_menu");
+    const summarySearches = summary.events.filter((event) => event.type === "tool_call" && event.name === "search_restaurants");
+    assert.ok(summaryMenus.length <= 3);
+    assert.ok(summarySearches.length <= 1);
+
+    const placed = await genie.runGenieTurn({ user, message: "yes" });
+    assert.equal(placed.placed, true);
+    const orders = await commerce.listOrders(user);
+    assert.equal(orders.length, 1);
+    assert.equal(orders[0]?.items.length, 1);
+    assert.equal(orders[0]?.items[0]?.quantity, 1);
+  });
+
+  test("gluten-free Jain stores a safe dish", async () => {
+    const { user } = await freshUser({
+      diet: "jain",
+      allergens: ["gluten"],
+      city: "Delhi",
+    });
+    const turn = await genie.runGenieTurn({ user, message: "jain food, gluten free" });
+    assert.equal(turn.placed, false);
+    const cart = await commerce.getCart(user);
+    const orders = await commerce.listOrders(user);
+    assert.equal(orders.length, 0);
+    assert.ok(cart.items.length > 0);
+    for (const item of cart.items) {
+      const dish = await commerce.getDish(item.dish_id);
+      assert.ok(dish);
+      assert.equal(dish.jain_friendly, true);
+      assert.equal(dish.allergens.map((value) => value.toLowerCase()).includes("gluten"), false);
+    }
+    const menus = turn.events.filter((event) => event.type === "tool_call" && event.name === "get_menu");
+    const searches = turn.events.filter((event) => event.type === "tool_call" && event.name === "search_restaurants");
+    assert.ok(menus.length <= 3);
+    assert.equal(searches.length, 1);
   });
 
   test("peanut profile never stores a peanut dish", async () => {

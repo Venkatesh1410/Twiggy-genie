@@ -17,6 +17,8 @@ flowchart LR
 
 Genie opens an in-memory MCP transport against the same tool server that `/mcp` exposes. It does not fetch the public URL.
 
+The live host is `https://twiggy-genie-chi-seven.vercel.app`. MCP is `POST /mcp` with `Authorization: Bearer <token>`. The eval token is `POST /api/eval/token`. Production requires `DATABASE_URL`. A Vercel or production process without that variable refuses to open PGlite.
+
 ## Data model
 
 | Table | What it holds |
@@ -85,6 +87,6 @@ The dining room loads after first paint. Skip animation, `prefers-reduced-motion
 
 ## One eval failure and the fix
 
-The first full eval scored 44/45. Intent 1 stored an empty cart because `300` in “under 300” was parsed as quantity. Intent 5 later failed to ask about a total above ₹2000 when Pune had no paneer biryani.
+Before `fc24abf`, `better option` dropped the original spicy, budget, diet, allergen, and ETA limits. The fix saves those constraints and merges them on follow-up.
 
-The planner now parses quantity only from dish counts, requires a safe cart for intent 1, falls back to a related paneer dish, and asks again when a projected total crosses ₹2000. The recorded run is 45/45 with 0 constraint violations. Details: [docs/EVAL.md](docs/EVAL.md).
+The recorded run in `docs/eval-results.json` is 45/45 with 0 constraint violations, average 3.91 tool calls, average latency 4597.8 ms, and cost $0. Those figures are from 2026-12-26, commit `fc24abf` plus the working-tree fixes, model `deterministic-planner`. Groq numbers were not measured because `GROQ_API_KEY` was unset. Git does not contain a 44/45 eval artifact. Details: [docs/EVAL.md](docs/EVAL.md).

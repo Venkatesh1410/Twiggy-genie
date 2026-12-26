@@ -16,4 +16,4 @@ When `GROQ_API_KEY` is set, Genie uses Groq tool calling (`openai/gpt-oss-120b`,
 
 ## What was not measured
 
-The eval in `docs/EVAL.md` is the planner path. Groq quality, token cost, and model refusals were not measured in this environment because the key was not present on the build machine.
+The eval in `docs/EVAL.md` is the planner path: 45/45, 0 violations, average 3.91 tool calls, average latency 4597.8 ms, cost $0, dated 2026-12-26. Groq quality, token cost, and model refusals were not measured because `GROQ_API_KEY` was unset locally and on the Vercel project. If a key is added later and Groq throws, Genie falls back to the planner. The chat reply then shows `Planner fallback`. `/api/health` reports `groq: false` while the key is missing.

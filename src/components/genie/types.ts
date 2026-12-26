@@ -125,6 +125,8 @@ export type ChatMessage = {
   role: "user" | "genie" | "system";
   text: string;
   traces?: ToolTrace[];
+  model?: string;
+  fallback?: boolean;
 };
 
 export type ApiErrorState = {

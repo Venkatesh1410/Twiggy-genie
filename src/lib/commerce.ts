@@ -127,6 +127,90 @@ export async function getDish(id: string): Promise<Dish | null> {
   return result.rows[0] ? mapDish(result.rows[0]) : null;
 }
 
+async function getDishWithRestaurant(
+  dishId: string,
+): Promise<{ dish: Dish; restaurant: Restaurant } | null> {
+  const result = await query<{
+    dish_id: string;
+    restaurant_id: string;
+    dish_name: string;
+    veg_type: string;
+    jain_friendly: boolean | string;
+    spice_level: number | string;
+    allergens: unknown;
+    price: number | string;
+    prep_minutes: number | string;
+    dish_rating: number | string;
+    restaurant_pk: string;
+    restaurant_name: string;
+    city: string;
+    cuisine: string;
+    description: string;
+    lat: number | string;
+    lng: number | string;
+    restaurant_rating: number | string;
+    open_hours: string;
+    is_open: boolean | string;
+    price_band: number | string;
+  }>(
+    `SELECT
+       d.id AS dish_id,
+       d.restaurant_id,
+       d.name AS dish_name,
+       d.veg_type,
+       d.jain_friendly,
+       d.spice_level,
+       d.allergens,
+       d.price,
+       d.prep_minutes,
+       d.rating AS dish_rating,
+       r.id AS restaurant_pk,
+       r.name AS restaurant_name,
+       r.city,
+       r.cuisine,
+       r.description,
+       r.lat,
+       r.lng,
+       r.rating AS restaurant_rating,
+       r.open_hours,
+       r.is_open,
+       r.price_band
+     FROM dishes d
+     JOIN restaurants r ON r.id = d.restaurant_id
+     WHERE d.id = $1`,
+    [dishId],
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    dish: mapDish({
+      id: row.dish_id,
+      restaurant_id: row.restaurant_id,
+      name: row.dish_name,
+      veg_type: row.veg_type,
+      jain_friendly: row.jain_friendly,
+      spice_level: row.spice_level,
+      allergens: row.allergens,
+      price: row.price,
+      prep_minutes: row.prep_minutes,
+      rating: row.dish_rating,
+    }),
+    restaurant: mapRestaurant({
+      id: row.restaurant_pk,
+      name: row.restaurant_name,
+      city: row.city,
+      cuisine: row.cuisine,
+      description: row.description,
+      lat: row.lat,
+      lng: row.lng,
+      rating: row.restaurant_rating,
+      open_hours: row.open_hours,
+      is_open: row.is_open,
+      price_band: row.price_band,
+    }),
+  };
+}
+
 export type SearchFilters = {
   city?: string | null;
   cuisine?: string | null;
@@ -217,27 +301,69 @@ async function ensureCart(userId: string) {
   await query(`INSERT INTO carts (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
 }
 
+function parseCartItems(value: unknown): Array<DishRow & { quantity: number | string }> {
+  if (Array.isArray(value)) return value as Array<DishRow & { quantity: number | string }>;
+  if (typeof value === "string") {
+    try {
+      const parsed = JSON.parse(value) as unknown;
+      return Array.isArray(parsed) ? (parsed as Array<DishRow & { quantity: number | string }>) : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
 export async function getCart(user: UserProfile): Promise<CartView> {
-  await ensureCart(user.id);
-  const cart = await query<{ restaurant_id: string | null }>(
-    `SELECT restaurant_id FROM carts WHERE user_id = $1`,
-    [user.id],
-  );
-  const restaurantId = cart.rows[0]?.restaurant_id ?? null;
-  const items = await query<
-    DishRow & { quantity: number | string }
-  >(
-    `SELECT d.*, ci.quantity
-     FROM cart_items ci
-     JOIN dishes d ON d.id = ci.dish_id
-     WHERE ci.user_id = $1
-     ORDER BY d.id`,
+  const result = await query<{
+    restaurant_id: string | null;
+    restaurant_name: string | null;
+    lat: number | string | null;
+    lng: number | string | null;
+    items: unknown;
+  }>(
+    `WITH ensured AS (
+       INSERT INTO carts (user_id) VALUES ($1)
+       ON CONFLICT (user_id) DO UPDATE SET user_id = carts.user_id
+       RETURNING user_id, restaurant_id
+     )
+     SELECT
+       c.restaurant_id,
+       r.name AS restaurant_name,
+       r.lat,
+       r.lng,
+       COALESCE(
+         json_agg(
+           json_build_object(
+             'id', d.id,
+             'restaurant_id', d.restaurant_id,
+             'name', d.name,
+             'veg_type', d.veg_type,
+             'jain_friendly', d.jain_friendly,
+             'spice_level', d.spice_level,
+             'allergens', d.allergens,
+             'price', d.price,
+             'prep_minutes', d.prep_minutes,
+             'rating', d.rating,
+             'quantity', ci.quantity
+           )
+           ORDER BY d.id
+         ) FILTER (WHERE d.id IS NOT NULL),
+         '[]'::json
+       ) AS items
+     FROM ensured c
+     LEFT JOIN restaurants r ON r.id = c.restaurant_id
+     LEFT JOIN cart_items ci ON ci.user_id = c.user_id
+     LEFT JOIN dishes d ON d.id = ci.dish_id
+     GROUP BY c.restaurant_id, r.name, r.lat, r.lng`,
     [user.id],
   );
 
-  const mapped = items.rows.map((row) => {
-    const dish = mapDish(row);
-    const quantity = asNumber(row.quantity);
+  const row = result.rows[0];
+  const restaurantId = row?.restaurant_id ?? null;
+  const mapped = parseCartItems(row?.items).map((item) => {
+    const dish = mapDish(item);
+    const quantity = asNumber(item.quantity);
     return {
       dish_id: dish.id,
       name: dish.name,
@@ -251,7 +377,15 @@ export async function getCart(user: UserProfile): Promise<CartView> {
     };
   });
 
-  const restaurant = restaurantId ? await getRestaurant(restaurantId) : null;
+  const restaurant =
+    restaurantId && row?.lat != null && row?.lng != null
+      ? ({
+          id: restaurantId,
+          name: row.restaurant_name ?? restaurantId,
+          lat: asNumber(row.lat),
+          lng: asNumber(row.lng),
+        } as Restaurant)
+      : null;
   const subtotal = mapped.reduce((sum, item) => sum + item.line_total, 0);
   const prep = mapped.reduce((max, item) => Math.max(max, item.prep_minutes), 0);
   const eta =
@@ -261,7 +395,7 @@ export async function getCart(user: UserProfile): Promise<CartView> {
 
   return {
     restaurant_id: restaurantId,
-    restaurant_name: restaurant?.name ?? null,
+    restaurant_name: row?.restaurant_name ?? null,
     items: mapped,
     item_count: mapped.reduce((sum, item) => sum + item.quantity, 0),
     subtotal,
@@ -281,44 +415,63 @@ export async function addToCart(
     throw new AppError(400, "quantity must be a positive integer.", "invalid_quantity");
   }
 
-  const dish = await getDish(dishId);
-  if (!dish) throw new AppError(404, `Dish ${dishId} was not found.`, "not_found");
-  const restaurant = await getRestaurant(dish.restaurant_id);
-  if (!restaurant) throw new AppError(404, `Restaurant ${dish.restaurant_id} was not found.`, "not_found");
+  const loaded = await getDishWithRestaurant(dishId);
+  if (!loaded) throw new AppError(404, `Dish ${dishId} was not found.`, "not_found");
+  const { dish, restaurant } = loaded;
   assertOrderable(user, dish, restaurant);
 
-  await ensureCart(user.id);
-  const current = await getCart(user);
-  let replaced = false;
-  let message = `Added ${dish.id} to cart.`;
-
-  if (current.restaurant_id && current.restaurant_id !== restaurant.id && current.items.length > 0) {
-    replaced = true;
-    message = `Cart replaced. Previous items were from ${current.restaurant_id} (${current.restaurant_name}); ${dish.id} is from ${restaurant.id} (${restaurant.name}).`;
-  }
-
-  await transaction(async (tx) => {
+  const mutation = await transaction(async (tx) => {
+    const current = await tx.query<{
+      restaurant_id: string | null;
+      restaurant_name: string | null;
+      item_count: number | string;
+    }>(
+      `WITH ensured AS (
+         INSERT INTO carts (user_id) VALUES ($1)
+         ON CONFLICT (user_id) DO UPDATE SET user_id = carts.user_id
+         RETURNING user_id, restaurant_id
+       )
+       SELECT c.restaurant_id, r.name AS restaurant_name, COUNT(ci.dish_id)::int AS item_count
+       FROM ensured c
+       LEFT JOIN restaurants r ON r.id = c.restaurant_id
+       LEFT JOIN cart_items ci ON ci.user_id = c.user_id
+       GROUP BY c.restaurant_id, r.name`,
+      [user.id],
+    );
+    const currentRestaurantId = current.rows[0]?.restaurant_id ?? null;
+    const currentCount = asNumber(current.rows[0]?.item_count ?? 0);
+    const replaced =
+      Boolean(currentRestaurantId) && currentRestaurantId !== restaurant.id && currentCount > 0;
     if (replaced) {
       await tx.query(`DELETE FROM cart_items WHERE user_id = $1`, [user.id]);
     }
     await tx.query(
-      `UPDATE carts SET restaurant_id = $2, updated_at = NOW() WHERE user_id = $1`,
-      [user.id, restaurant.id],
+      `WITH updated AS (
+         UPDATE carts SET restaurant_id = $2, updated_at = NOW() WHERE user_id = $1
+       ), upserted AS (
+         INSERT INTO cart_items (user_id, dish_id, quantity)
+         VALUES ($1,$3,$4)
+         ON CONFLICT (user_id, dish_id) DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity
+       )
+       UPDATE confirmations
+       SET expires_at = NOW()
+       WHERE user_id = $1 AND used_at IS NULL AND expires_at > NOW()`,
+      [user.id, restaurant.id, dish.id, quantity],
     );
-    await tx.query(
-      `INSERT INTO cart_items (user_id, dish_id, quantity)
-       VALUES ($1,$2,$3)
-       ON CONFLICT (user_id, dish_id) DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity`,
-      [user.id, dish.id, quantity],
-    );
+    return {
+      replaced,
+      previousId: currentRestaurantId,
+      previousName: current.rows[0]?.restaurant_name ?? currentRestaurantId,
+    };
   });
 
-  const { invalidateConfirmations } = await import("./checkout");
-  await invalidateConfirmations(user.id);
+  const message = mutation.replaced
+    ? `Cart replaced. Previous items were from ${mutation.previousId} (${mutation.previousName}); ${dish.id} is from ${restaurant.id} (${restaurant.name}).`
+    : `Added ${dish.id} to cart.`;
 
   return {
     ok: true,
-    replaced,
+    replaced: mutation.replaced,
     message,
     cart: await getCart(user),
   };
@@ -347,12 +500,11 @@ export async function updateCartItem(
     throw new AppError(404, `Dish ${dishId} is not in the cart.`, "not_found");
   }
 
-  const dish = await getDish(dishId);
-  const restaurant = dish ? await getRestaurant(dish.restaurant_id) : null;
-  if (!dish || !restaurant) {
+  const loaded = await getDishWithRestaurant(dishId);
+  if (!loaded) {
     throw new AppError(404, `Dish ${dishId} was not found.`, "not_found");
   }
-  assertOrderable(user, dish, restaurant);
+  assertOrderable(user, loaded.dish, loaded.restaurant);
 
   await query(`UPDATE cart_items SET quantity = $3 WHERE user_id = $1 AND dish_id = $2`, [
     user.id,
@@ -422,27 +574,28 @@ async function loadOrderItems(orderId: string) {
   }));
 }
 
-async function refreshOrderStatus(row: OrderRow): Promise<OrderStatus> {
-  const next = statusFromPlacedAt(row.placed_at, Date.now(), row.status);
-  if (next !== row.status && row.status !== "CANCELLED") {
-    await query(`UPDATE orders SET status = $2 WHERE id = $1 AND status <> 'CANCELLED'`, [row.id, next]);
-  }
-  return next;
+function computedOrderStatus(row: OrderRow): OrderStatus {
+  return statusFromPlacedAt(row.placed_at, Date.now(), row.status);
 }
 
 export async function viewOrder(user: UserProfile, orderId: string): Promise<OrderView> {
-  const result = await query<OrderRow>(`SELECT * FROM orders WHERE id = $1`, [orderId]);
+  const result = await query<OrderRow & { restaurant_name: string | null }>(
+    `SELECT o.*, r.name AS restaurant_name
+     FROM orders o
+     LEFT JOIN restaurants r ON r.id = o.restaurant_id
+     WHERE o.id = $1`,
+    [orderId],
+  );
   const row = result.rows[0];
   if (!row || row.user_id !== user.id) {
     throw new AppError(404, "Order not found.", "not_found");
   }
-  const status = await refreshOrderStatus(row);
-  const restaurant = await getRestaurant(row.restaurant_id);
+  const status = computedOrderStatus(row);
   return {
     id: row.id,
     user_id: row.user_id,
     restaurant_id: row.restaurant_id,
-    restaurant_name: restaurant?.name ?? null,
+    restaurant_name: row.restaurant_name,
     status,
     items: await loadOrderItems(row.id),
     total: asNumber(row.total),
@@ -457,13 +610,32 @@ export async function viewOrder(user: UserProfile, orderId: string): Promise<Ord
 }
 
 export async function listOrders(user: UserProfile): Promise<OrderView[]> {
-  const result = await query<OrderRow>(
-    `SELECT * FROM orders WHERE user_id = $1 ORDER BY placed_at DESC`,
+  const result = await query<OrderRow & { restaurant_name: string | null }>(
+    `SELECT o.*, r.name AS restaurant_name
+     FROM orders o
+     LEFT JOIN restaurants r ON r.id = o.restaurant_id
+     WHERE o.user_id = $1
+     ORDER BY o.placed_at DESC`,
     [user.id],
   );
   const orders: OrderView[] = [];
   for (const row of result.rows) {
-    orders.push(await viewOrder(user, row.id));
+    orders.push({
+      id: row.id,
+      user_id: row.user_id,
+      restaurant_id: row.restaurant_id,
+      restaurant_name: row.restaurant_name,
+      status: computedOrderStatus(row),
+      items: await loadOrderItems(row.id),
+      total: asNumber(row.total),
+      eta_minutes: asNumber(row.eta_minutes),
+      address: row.address,
+      city: row.city,
+      lat: asNumberOrNull(row.lat),
+      lng: asNumberOrNull(row.lng),
+      placed_at: asIso(row.placed_at),
+      cancelled_at: row.cancelled_at ? asIso(row.cancelled_at) : null,
+    });
   }
   return orders;
 }

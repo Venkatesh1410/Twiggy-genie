@@ -59,11 +59,12 @@ export function TwiggyApp() {
   const [sessionReady, setSessionReady] = useState(false);
   const [cartStale, setCartStale] = useState(false);
   const touchStartY = useRef<number | null>(null);
+  const moodTouched = useRef(false);
 
   const signedIn = Boolean(user);
 
   const refreshCart = useCallback(async () => {
-    if (!getStoredToken() && !user) return;
+    if (!getStoredToken()) return;
     try {
       const body = await api("/api/cart");
       setCart(normalizeCart(body));
@@ -73,10 +74,10 @@ export function TwiggyApp() {
       setCartError(formatApiError(err, "GET /api/cart"));
       setCartStale(true);
     }
-  }, [user]);
+  }, []);
 
   const refreshLatestOrder = useCallback(async () => {
-    if (!getStoredToken() && !user) return;
+    if (!getStoredToken()) return;
     try {
       const body = (await api("/api/orders")) as { orders?: unknown[] };
       const latest = Array.isArray(body.orders) ? body.orders[0] : null;
@@ -88,14 +89,24 @@ export function TwiggyApp() {
     } catch (err) {
       setOrderError(formatApiError(err, "GET /api/orders"));
     }
-  }, [user]);
+  }, []);
 
   const refreshMe = useCallback(async () => {
     try {
       const body = await api("/api/me");
       const next = normalizeUser(body);
-      setUser(next);
-      setMood(moodFromProfile(next.diet));
+      setUser((current) =>
+        current &&
+        current.email === next.email &&
+        current.diet === next.diet &&
+        current.city === next.city &&
+        current.budget === next.budget &&
+        current.name === next.name &&
+        JSON.stringify(current.allergens ?? []) === JSON.stringify(next.allergens ?? [])
+          ? current
+          : next,
+      );
+      if (!moodTouched.current) setMood(moodFromProfile(next.diet));
       setSessionError(null);
       setSessionReady(true);
       return true;
@@ -115,6 +126,13 @@ export function TwiggyApp() {
     media.addEventListener("change", sync);
     return () => media.removeEventListener("change", sync);
   }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.mood = mood;
+    return () => {
+      delete document.documentElement.dataset.mood;
+    };
+  }, [mood]);
 
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
@@ -154,6 +172,7 @@ export function TwiggyApp() {
 
   async function handleAuthed(next: UserProfile) {
     setUser(next);
+    moodTouched.current = false;
     setMood(moodFromProfile(next.diet));
     await refreshMe();
     await refreshCart();
@@ -161,6 +180,7 @@ export function TwiggyApp() {
   }
 
   function logout() {
+    moodTouched.current = false;
     setStoredToken(null);
     setUser(null);
     setCart({ items: [] });
@@ -289,10 +309,33 @@ export function TwiggyApp() {
     />
   );
 
+  const sessionBanner = sessionError ? (
+    <div className="grid gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
+      <p>{sessionError} Retry to load the session again.</p>
+      <Button
+        type="button"
+        variant="secondary"
+        className="h-10"
+        onClick={() => {
+          setSessionReady(false);
+          void refreshMe().then((ok) => {
+            if (ok) {
+              void refreshCart();
+              void refreshLatestOrder();
+            }
+          });
+        }}
+      >
+        Retry
+      </Button>
+    </div>
+  ) : null;
+
   return (
     <div
-      className="relative min-h-dvh overflow-x-hidden"
+      className="twiggy-shell relative min-h-dvh overflow-x-hidden"
       data-mood={mood}
+      data-scene={scene}
       onTouchStart={(event) => {
         touchStartY.current = event.changedTouches[0]?.clientY ?? null;
       }}
@@ -312,57 +355,94 @@ export function TwiggyApp() {
       <RestaurantStage scene={scene} mood={mood} reducedMotion={reducedMotion} />
 
       <header
-        className={`relative z-20 grid gap-2 px-3 py-3 ${
+        className={`twiggy-header ${
           scene === "street" ? "text-white" : "text-foreground"
         }`}
       >
-        <div className="min-w-0">
-          <p className="font-heading text-xl tracking-wide">Twiggy Genie</p>
-          <p className={`text-xs ${scene === "street" ? "text-white/80" : "text-muted-foreground"}`}>
-            A dusk dining room for careful orders
-          </p>
-        </div>
-        <div className="flex flex-wrap justify-start gap-2">
-          {scene !== "table" ? (
-            <>
-              <Button type="button" className="h-10" onClick={() => enterRoom(false)}>
-                Enter Twiggy
+        <div className="twiggy-header-row">
+          <div className="twiggy-title">
+            <p className="font-heading text-xl tracking-wide">Twiggy Genie</p>
+            <p className={`text-xs ${scene === "street" ? "text-white/80" : "text-muted-foreground"}`}>
+              A dusk dining room for careful orders
+            </p>
+          </div>
+          <div className="twiggy-actions">
+            {scene !== "table" ? (
+              <>
+                <Button type="button" className="h-10" onClick={() => enterRoom(false)}>
+                  Enter Twiggy
+                </Button>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="h-10"
+                  onClick={() => enterRoom(true)}
+                >
+                  Skip animation
+                </Button>
+              </>
+            ) : (
+              <Button type="button" variant="secondary" onClick={() => setScene("street")}>
+                Back to street
               </Button>
+            )}
+            {signedIn ? (
+              <>
+                <Button type="button" variant="secondary" onClick={() => setProfileOpen(true)}>
+                  Profile
+                </Button>
+                <Button type="button" variant="secondary" onClick={logout}>
+                  Log out
+                </Button>
+              </>
+            ) : null}
+          </div>
+        </div>
+        {scene !== "street" ? (
+          <div className="twiggy-moods">
+            {(
+              [
+                ["default", "House lamps"],
+                ["jain", "Jain / veg"],
+                ["night", "Late night"],
+                ["dessert", "Dessert"],
+                ["spicy", "Spicy"],
+              ] as const
+            ).map(([value, label]) => (
               <Button
+                key={value}
                 type="button"
-                variant="secondary"
-                className="h-10"
-                onClick={() => enterRoom(true)}
+                size="sm"
+                variant={mood === value ? "default" : "secondary"}
+                onClick={() => {
+                  moodTouched.current = true;
+                  setMood(value);
+                }}
               >
-                Skip animation
+                {label}
               </Button>
-            </>
-          ) : (
-            <Button type="button" variant="secondary" onClick={() => setScene("street")}>
-              Back to street
-            </Button>
-          )}
-          {signedIn ? (
-            <>
-              <Button type="button" variant="secondary" onClick={() => setProfileOpen(true)}>
-                Profile
-              </Button>
-              <Button type="button" variant="outline" onClick={logout}>
-                Log out
-              </Button>
-            </>
-          ) : null}
-        </div>
+            ))}
+          </div>
+        ) : null}
       </header>
 
-      {scene === "street" ? (
-        <main className="relative z-20 mx-auto flex min-h-[calc(100dvh-5.5rem)] w-full max-w-6xl flex-col justify-end gap-3 px-3 pb-6 md:flex-row md:items-end md:justify-between">
-          <div className="max-w-md rounded-2xl bg-black/35 p-3 text-white backdrop-blur-sm md:p-4">
-            <h1 className="font-heading text-2xl md:text-3xl">The door is warm. Dinner can wait for a Yes.</h1>
-            <p className="mt-2 text-sm text-white/90">Swipe up to enter.</p>
-            <p className="mt-2 text-sm text-white/80">
-              Use Enter Twiggy, Skip animation, or the login card. Ordering never depends on the camera.
-            </p>
+      {scene === "walking" ? (
+        <main className="relative z-20 mx-auto flex min-h-[calc(100dvh-8rem)] w-full max-w-6xl items-end px-3 pb-8">
+          <p className="rounded-2xl bg-black/45 px-4 py-3 text-sm text-white backdrop-blur-sm">
+            Walking in. The host is waiting at the table.
+          </p>
+        </main>
+      ) : scene === "street" ? (
+        <main className="twiggy-street-main mx-auto flex min-h-[calc(100dvh-7.5rem)] w-full max-w-6xl flex-col justify-end gap-3 px-3 pb-6 md:flex-row md:items-end md:justify-between">
+          <div className="grid max-w-md gap-3">
+            {sessionBanner}
+            <div className="twiggy-street-copy hidden rounded-2xl bg-black/40 p-3 text-white backdrop-blur-sm md:block md:p-4">
+              <h1 className="font-heading text-2xl md:text-3xl">The door is warm. Dinner can wait for a Yes.</h1>
+              <p className="mt-2 text-sm text-white/90">Swipe up to enter.</p>
+              <p className="mt-2 hidden text-sm text-white/80 md:block">
+                Use Enter Twiggy, Skip animation, or the login card. Ordering never depends on the camera.
+              </p>
+            </div>
           </div>
           {!signedIn ? (
             <AuthPanel onAuthed={(next) => void handleAuthed(next)} />
@@ -377,63 +457,36 @@ export function TwiggyApp() {
           ) : null}
         </main>
       ) : (
-        <main className="relative z-20 mx-auto grid w-full max-w-6xl gap-3 px-3 pb-24 md:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.8fr)] md:pb-8">
-          <div className="grid gap-3">
-            {sessionError ? (
-              <div className="grid gap-2 rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
-                <p>{sessionError} Retry to load the session again.</p>
-                <Button type="button" variant="secondary" className="h-10" onClick={() => void refreshMe()}>
-                  Retry
-                </Button>
-              </div>
+        <main className="twiggy-table-main mx-auto grid w-full max-w-6xl gap-3 px-3 pb-8 md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)]">
+          <div className="grid min-w-0 gap-3">
+            {sessionBanner}
+            {!sessionReady ? (
+              <p className="rounded-md bg-card/90 px-3 py-2 text-sm text-muted-foreground">
+                Loading your table session…
+              </p>
             ) : null}
-            {!signedIn ? <AuthPanel onAuthed={(next) => void handleAuthed(next)} /> : null}
-            <div className="relative z-10 flex flex-wrap gap-2 pt-1">
-              {(
-                [
-                  ["default", "House lamps"],
-                  ["jain", "Jain / veg"],
-                  ["night", "Late night"],
-                  ["dessert", "Dessert"],
-                  ["spicy", "Spicy"],
-                ] as const
-              ).map(([value, label]) => (
-                <Button
-                  key={value}
-                  type="button"
-                  size="sm"
-                  variant={mood === value ? "default" : "secondary"}
-                  onClick={() => setMood(value)}
-                >
-                  {label}
-                </Button>
-              ))}
-            </div>
+            {!signedIn && sessionReady ? (
+              <AuthPanel onAuthed={(next) => void handleAuthed(next)} />
+            ) : null}
             {previewError ? (
               <p className="rounded-md bg-destructive/10 px-2 py-1.5 text-sm text-destructive" role="alert">
                 {previewError}
               </p>
             ) : null}
             {preview ? (
-              <PreviewCard
-                preview={preview}
-                busy={busy}
-                highValueConfirmed={highValueConfirmed}
-                onHighValueChange={setHighValueConfirmed}
-                onYes={() => void placeOrder()}
-                onDismiss={() => setPreview(null)}
-                onRepreview={() => void previewOrder(true)}
-              />
+              <div className="max-md:order-1">
+                <PreviewCard
+                  preview={preview}
+                  busy={busy}
+                  highValueConfirmed={highValueConfirmed}
+                  onHighValueChange={setHighValueConfirmed}
+                  onYes={() => void placeOrder()}
+                  onDismiss={() => setPreview(null)}
+                  onRepreview={() => void previewOrder(true)}
+                />
+              </div>
             ) : null}
-            {order ? (
-              <TrackingPanel
-                order={order}
-                error={orderError}
-                busy={busy}
-                onRefresh={() => void refreshOrder()}
-                onCancel={() => void cancelOrder()}
-              />
-            ) : null}
+            <div className={preview ? "max-md:order-2" : "max-md:order-1"}>
             <Tabs defaultValue="chat">
               <TabsList>
                 <TabsTrigger value="chat">Genie chat</TabsTrigger>
@@ -442,6 +495,12 @@ export function TwiggyApp() {
               <TabsContent value="chat">
                 <ChatPanel
                   disabled={!signedIn || !sessionReady}
+                  onUserMessage={(text) => {
+                    if (/\bspicy\b/i.test(text)) {
+                      moodTouched.current = true;
+                      setMood("spicy");
+                    }
+                  }}
                   onPreview={(next) => {
                     setPreview(next);
                     setCartOpen(false);
@@ -472,21 +531,36 @@ export function TwiggyApp() {
                 />
               </TabsContent>
             </Tabs>
+            </div>
+            {order ? (
+              <div className="max-md:order-3">
+                <TrackingPanel
+                  order={order}
+                  error={orderError}
+                  busy={busy}
+                  onRefresh={() => void refreshOrder()}
+                  onCancel={() => void cancelOrder()}
+                />
+              </div>
+            ) : null}
           </div>
-          <aside className="hidden md:block">{cartPanel}</aside>
+          <aside className="hidden min-w-0 md:block">{cartPanel}</aside>
         </main>
       )}
 
-      {scene !== "street" ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-card/95 p-3 md:hidden">
+      {scene === "table" ? (
+        <div className="twiggy-cart-bar md:hidden">
           <Button type="button" className="h-11 w-full" onClick={() => setCartOpen(true)}>
-            Cart · {cartCount} {cartCount === 1 ? "dish" : "dishes"}
+            {cartStale
+              ? "Cart needs Retry"
+              : `Cart · ${cartCount} ${cartCount === 1 ? "dish" : "dishes"}`}
           </Button>
         </div>
       ) : null}
 
       <Sheet open={cartOpen} onOpenChange={setCartOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
+        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-2xl">
+          <div className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-muted-foreground/40" aria-hidden="true" />
           <SheetHeader>
             <SheetTitle>Cart</SheetTitle>
           </SheetHeader>
@@ -502,6 +576,7 @@ export function TwiggyApp() {
           user={user}
           onSaved={(next) => {
             setUser(next);
+            moodTouched.current = false;
             setMood(moodFromProfile(next.diet));
           }}
         />

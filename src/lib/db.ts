@@ -54,10 +54,33 @@ function wrapPglite(db: PGlite): SqlClient {
   };
 }
 
+function isBuildPhase(): boolean {
+  return (
+    process.env.npm_lifecycle_event === "build" || process.env.NEXT_PHASE === "phase-production-build"
+  );
+}
+
+function requiresDatabaseUrl(): boolean {
+  const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
+  const onVercel = (process.env.VERCEL?.trim() ?? "") !== "";
+  const production = process.env.NODE_ENV === "production";
+  return published || onVercel || production;
+}
+
 async function openHandle(): Promise<DbHandle> {
   const databaseUrl = process.env.DATABASE_URL?.trim();
   if (databaseUrl) {
-    const pool = new pg.Pool({ connectionString: databaseUrl });
+    const pool = new pg.Pool({
+      connectionString: databaseUrl,
+      max: 4,
+      idleTimeoutMillis: 10_000,
+      connectionTimeoutMillis: 8_000,
+      allowExitOnIdle: true,
+      keepAlive: true,
+    });
+    pool.on("error", (error) => {
+      console.error("Postgres pool error:", error instanceof Error ? error.message : "unknown");
+    });
     const sql = wrapPg(pool);
     return {
       kind: "pg",
@@ -84,11 +107,8 @@ async function openHandle(): Promise<DbHandle> {
     };
   }
 
-  const published = (process.env.CURSOR_APP_ID?.trim() ?? "") !== "";
-  const building =
-    process.env.npm_lifecycle_event === "build" || process.env.NEXT_PHASE === "phase-production-build";
-  if (published && !building) {
-    throw new Error("DATABASE_URL is not set: declare the database in cursor-app.json and publish again");
+  if (requiresDatabaseUrl() && !isBuildPhase()) {
+    throw new Error("DATABASE_URL is not set. Add the Neon connection string before serving traffic.");
   }
 
   // Production builds and servers must not share a PGlite folder with another process.
@@ -131,14 +151,29 @@ async function getHandle(): Promise<DbHandle> {
 
 async function migrate(handle: DbHandle): Promise<void> {
   const files = ["001_init.sql", "002_genie.sql", "003_constraints.sql"];
-  for (const file of files) {
-    const sql = readFileSync(path.join(process.cwd(), "migrations", file), "utf8");
-    await handle.exec(sql);
-    await handle.query(
-      `INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,
-      [file.replace(/\.sql$/, "")],
-    );
-  }
+  await handle.exec(`
+    CREATE TABLE IF NOT EXISTS schema_migrations (
+      id TEXT PRIMARY KEY,
+      applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `);
+  await handle.transaction(async (tx) => {
+    await tx.query(`SELECT pg_advisory_xact_lock(7272741)`);
+    const applied = await tx.query<{ id: string }>(`SELECT id FROM schema_migrations`);
+    const done = new Set(applied.rows.map((row) => row.id));
+    for (const file of files) {
+      const id = file.replace(/\.sql$/, "");
+      if (done.has(id) || done.has(file)) continue;
+      const sql = readFileSync(path.join(process.cwd(), "migrations", file), "utf8");
+      await tx.exec(sql);
+      await tx.query(`INSERT INTO schema_migrations (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`, [id]);
+    }
+  });
+}
+
+export async function pingDb(): Promise<boolean> {
+  const result = await query<{ ok: number | string }>(`SELECT 1 AS ok`);
+  return Number(result.rows[0]?.ok) === 1;
 }
 
 export async function ensureReady(): Promise<void> {

@@ -5,7 +5,16 @@ const url = process.env.DATABASE_URL?.trim() ?? "";
 const files = (await readdir("migrations").catch(() => []))
   .filter((file) => file.endsWith(".sql"))
   .sort();
-if (url === "" || files.length === 0) {
+const onVercel = (process.env.VERCEL?.trim() ?? "") !== "";
+if (url === "") {
+  if (onVercel) {
+    console.error("migrate: DATABASE_URL is required on Vercel");
+    process.exit(1);
+  }
+  console.log("migrate: nothing to do");
+  process.exit(0);
+}
+if (files.length === 0) {
   console.log("migrate: nothing to do");
   process.exit(0);
 }

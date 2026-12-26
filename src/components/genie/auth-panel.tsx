@@ -98,7 +98,7 @@ export function AuthPanel({ onAuthed }: AuthPanelProps) {
     <Card className="w-full max-w-md bg-card/95 shadow-lg backdrop-blur-sm">
       <CardHeader>
         <CardTitle>Sign in to order</CardTitle>
-        <CardDescription>
+        <CardDescription className="max-md:text-xs">
           Login stays available even if the dining room is still loading.
         </CardDescription>
       </CardHeader>

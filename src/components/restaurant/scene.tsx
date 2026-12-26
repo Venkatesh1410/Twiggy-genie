@@ -8,6 +8,8 @@ import { SCENE_THEMES } from "@/components/restaurant/themes";
 
 const STREET_POS = new THREE.Vector3(0, 1.7, 9.2);
 const STREET_LOOK = new THREE.Vector3(0, 1.8, 0);
+const WALK_POS = new THREE.Vector3(0, 1.58, -1.7);
+const WALK_LOOK = new THREE.Vector3(0, 1.08, -4.3);
 const TABLE_POS = new THREE.Vector3(0, 1.42, -2.15);
 const TABLE_LOOK = new THREE.Vector3(0, 1.05, -4.4);
 
@@ -20,13 +22,15 @@ function CameraRig({
 }) {
   const { camera } = useThree();
   const look = useRef(STREET_LOOK.clone());
-  const goalPos = scene === "street" ? STREET_POS : TABLE_POS;
-  const goalLook = scene === "street" ? STREET_LOOK : TABLE_LOOK;
+  const goalPos =
+    scene === "street" ? STREET_POS : scene === "walking" ? WALK_POS : TABLE_POS;
+  const goalLook =
+    scene === "street" ? STREET_LOOK : scene === "walking" ? WALK_LOOK : TABLE_LOOK;
 
   useFrame((_, dt) => {
     if (reducedMotion || scene !== "walking") {
-      camera.position.copy(goalPos);
-      look.current.copy(goalLook);
+      camera.position.copy(scene === "street" ? STREET_POS : TABLE_POS);
+      look.current.copy(scene === "street" ? STREET_LOOK : TABLE_LOOK);
     } else {
       camera.position.lerp(goalPos, 1 - Math.exp(-dt * 1.7));
       look.current.lerp(goalLook, 1 - Math.exp(-dt * 1.7));
@@ -136,10 +140,41 @@ function Neighbor({
   );
 }
 
-function HostFigure({ lamp }: { lamp: string }) {
+function Chair({
+  position,
+  wood,
+}: {
+  position: [number, number, number];
+  wood: string;
+}) {
+  return (
+    <group position={position}>
+      <mesh position={[0, 0.42, 0]}>
+        <boxGeometry args={[0.38, 0.06, 0.38]} />
+        <meshStandardMaterial color={wood} />
+      </mesh>
+      <mesh position={[0, 0.68, -0.16]}>
+        <boxGeometry args={[0.38, 0.46, 0.06]} />
+        <meshStandardMaterial color={wood} />
+      </mesh>
+      <mesh position={[0, 0.2, 0]}>
+        <cylinderGeometry args={[0.04, 0.05, 0.4, 8]} />
+        <meshStandardMaterial color={wood} />
+      </mesh>
+    </group>
+  );
+}
+
+function HostFigure({
+  lamp,
+  reducedMotion,
+}: {
+  lamp: string;
+  reducedMotion: boolean;
+}) {
   const group = useRef<THREE.Group>(null);
   useFrame(({ clock }) => {
-    if (group.current) {
+    if (group.current && !reducedMotion) {
       group.current.position.y = Math.sin(clock.elapsedTime * 1.4) * 0.03;
     }
   });
@@ -169,9 +204,11 @@ function HostFigure({ lamp }: { lamp: string }) {
 function DiningRoom({
   theme,
   doorOpen,
+  reducedMotion,
 }: {
   theme: (typeof SCENE_THEMES)[Mood];
   doorOpen: boolean;
+  reducedMotion: boolean;
 }) {
   return (
     <group>
@@ -204,15 +241,28 @@ function DiningRoom({
         <cylinderGeometry args={[0.12, 0.16, 0.72, 12]} />
         <meshStandardMaterial color={theme.wood} />
       </mesh>
+      <Chair position={[-0.85, 0, -3.7]} wood={theme.wood} />
+      <Chair position={[0.85, 0, -3.7]} wood={theme.wood} />
+      <Chair position={[0, 0, -5.05]} wood={theme.wood} />
 
       <mesh position={[-2.2, 0.7, -2.4]}>
         <cylinderGeometry args={[0.55, 0.55, 0.06, 20]} />
         <meshStandardMaterial color="#e8d3ae" />
       </mesh>
+      <mesh position={[-2.2, 0.34, -2.4]}>
+        <cylinderGeometry args={[0.08, 0.1, 0.68, 10]} />
+        <meshStandardMaterial color={theme.wood} />
+      </mesh>
+      <Chair position={[-2.2, 0, -1.75]} wood={theme.wood} />
       <mesh position={[2.2, 0.7, -2.6]}>
         <cylinderGeometry args={[0.55, 0.55, 0.06, 20]} />
         <meshStandardMaterial color="#e8d3ae" />
       </mesh>
+      <mesh position={[2.2, 0.34, -2.6]}>
+        <cylinderGeometry args={[0.08, 0.1, 0.68, 10]} />
+        <meshStandardMaterial color={theme.wood} />
+      </mesh>
+      <Chair position={[2.2, 0, -1.95]} wood={theme.wood} />
 
       <Lamp position={[-1.6, 3.3, -3.2]} color={theme.lamp} intensity={8} />
       <Lamp position={[1.6, 3.3, -3.2]} color={theme.lamp} intensity={8} />
@@ -220,7 +270,7 @@ function DiningRoom({
 
       <Tree position={[-3.2, 0, -5.3]} leaf={theme.leaf} />
       <Tree position={[3.2, 0, -5.3]} leaf={theme.leaf} />
-      <HostFigure lamp={theme.lamp} />
+      <HostFigure lamp={theme.lamp} reducedMotion={reducedMotion} />
 
       <mesh
         position={[-0.55, 1.15, 0.02]}
@@ -262,6 +312,10 @@ function Street({ theme }: { theme: (typeof SCENE_THEMES)[Mood] }) {
           emissiveIntensity={0.18}
         />
       </mesh>
+      <mesh position={[0, 2.55, 0.18]}>
+        <boxGeometry args={[7.6, 0.18, 0.7]} />
+        <meshStandardMaterial color="#c4531a" />
+      </mesh>
       <SignBoard />
 
       <Lamp position={[-3.4, 2.8, 2.2]} color={theme.lamp} intensity={6} />
@@ -296,7 +350,7 @@ export function RestaurantScene({
       />
       <CameraRig scene={scene} reducedMotion={reducedMotion} />
       <Street theme={theme} />
-      <DiningRoom theme={theme} doorOpen={indoor} />
+      <DiningRoom theme={theme} doorOpen={indoor} reducedMotion={reducedMotion} />
     </>
   );
 }

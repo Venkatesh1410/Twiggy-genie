@@ -10,6 +10,7 @@ export type ParsedRequest = {
   restaurantQuery: string | null;
   quantity: number | null;
   maxPrice: number | null;
+  statedPrice: boolean;
   maxEta: number | null;
   spiceMin: number | null;
   spiceMax: number | null;
@@ -155,6 +156,7 @@ export function parseRequest(text: string, user: UserProfile): ParsedRequest {
     restaurantQuery,
     quantity,
     maxPrice: maxPrice != null && Number.isFinite(maxPrice) ? maxPrice : null,
+    statedPrice: Boolean(priceMatch || rupeeMatch),
     maxEta,
     spiceMin,
     spiceMax,
@@ -233,7 +235,7 @@ export function hasActSignal(parsed: ParsedRequest): boolean {
   return Boolean(
     parsed.cuisine ||
       parsed.dish ||
-      parsed.maxPrice != null ||
+      parsed.statedPrice ||
       parsed.spiceMin != null ||
       parsed.spiceMax != null ||
       parsed.maxEta != null ||
@@ -253,7 +255,7 @@ export function shouldAskClarifyingQuestion(
       question: "Your cart is empty, so I cannot make anything two yet. Which dish should I add?",
     };
   }
-  if (parsed.vagueNice || /^something nice\b/i.test(parsed.normalized)) {
+  if (parsed.vagueNice || /^something nice\b/i.test(parsed.normalized) || /^(hi|hello|hey|namaste)\b/i.test(parsed.normalized)) {
     return {
       ask: true,
       question: "Happy to help. Which dish or cuisine should I look for, and do you have a budget?",

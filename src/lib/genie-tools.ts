@@ -128,10 +128,15 @@ export class GenieMcpSession {
   async call(
     name: string,
     args: Record<string, unknown> = {},
-    options: { allowPlaceOrder?: boolean } = {},
+    options: { allowPlaceOrder?: boolean; allowHighValueConfirm?: boolean } = {},
   ): Promise<ToolInvokeResult> {
     if (name === "place_order" && !options.allowPlaceOrder) {
       throw new AppError(403, "The model cannot place an order.", "place_order_blocked");
+    }
+    if (name === "preview_order" && !options.allowHighValueConfirm) {
+      const safeArgs = { ...args };
+      delete safeArgs.high_value_confirmed;
+      args = safeArgs;
     }
     if (name !== "place_order" && !MODEL_TOOL_NAMES.includes(name as ModelToolName) && name !== "update_cart" && name !== "remove_from_cart") {
       throw new AppError(400, `Unknown tool ${name}.`, "unknown_tool");
@@ -269,10 +274,10 @@ export function modelToolDefinitions() {
       function: {
         name: "preview_order",
         description:
-          "Preview the cart and receive a confirmation_id. Totals above 2000 need high_value_confirmed true.",
+          "Preview the cart. Totals above 2000 do not receive a confirmation id until the diner confirms the high-value total.",
         parameters: {
           type: "object",
-          properties: { high_value_confirmed: { type: "boolean" } },
+          properties: {},
         },
       },
     },

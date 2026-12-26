@@ -41,6 +41,8 @@ type CaseResult = {
   tool_calls: number;
   latency_ms: number;
   cost_usd: number;
+  model: string;
+  fallback: boolean;
   asked: boolean;
   placed: boolean;
   cart_total: number;
@@ -76,7 +78,17 @@ async function request(pathname: string, init: RequestInit = {}, token?: string)
   }
 }
 
-async function chat(token: string, message: string): Promise<{ text: string; toolCalls: number; events: unknown[] }> {
+async function chat(
+  token: string,
+  message: string,
+): Promise<{
+  text: string;
+  toolCalls: number;
+  events: unknown[];
+  model: string;
+  fallback: boolean;
+  costUsd: number;
+}> {
   const headers = new Headers({
     "content-type": "application/json",
     accept: "text/event-stream, application/json",
@@ -100,11 +112,17 @@ async function chat(token: string, message: string): Promise<{ text: string; too
   const events: unknown[] = [];
   let text = "";
   let toolCalls = 0;
+  let model = "deterministic-planner";
+  let fallback = true;
+  let costUsd = 0;
   const contentType = response.headers.get("content-type") ?? "";
   if (contentType.includes("application/json")) {
     const body = JSON.parse(raw) as Record<string, unknown>;
     text = String(body.text ?? "");
     toolCalls = Number(body.tool_calls ?? 0);
+    if (typeof body.model === "string") model = body.model;
+    if (typeof body.fallback === "boolean") fallback = body.fallback;
+    if (typeof body.cost_usd === "number") costUsd = body.cost_usd;
     events.push(body);
   } else {
     for (const block of raw.split(/\n\n/)) {
@@ -128,10 +146,13 @@ async function chat(token: string, message: string): Promise<{ text: string; too
         if (rec.type === "text" && typeof rec.text === "string") text += rec.text;
         if (rec.type === "error") fail(`/api/chat stream error: ${String(rec.error)}`);
         if (rec.type === "done" && typeof rec.text === "string" && !text) text = rec.text;
+        if (rec.type === "done" && typeof rec.model === "string") model = rec.model;
+        if (rec.type === "done" && typeof rec.fallback === "boolean") fallback = rec.fallback;
+        if (rec.type === "done" && typeof rec.cost_usd === "number") costUsd = rec.cost_usd;
       }
     }
   }
-  return { text, toolCalls, events };
+  return { text, toolCalls, events, model, fallback, costUsd };
 }
 
 function dietOk(diet: string, item: CartItem): boolean {
@@ -269,10 +290,16 @@ async function runCase(
   if (!tokenBody?.token) fail("/api/eval/token returned no token");
 
   let toolCalls = 0;
+  let model = "deterministic-planner";
+  let fallback = true;
+  let costUsd = 0;
   const replies: string[] = [];
   for (const turn of turns) {
     const result = await chat(tokenBody.token, turn);
     toolCalls += result.toolCalls;
+    model = result.model;
+    fallback = result.fallback;
+    costUsd += result.costUsd;
     replies.push(result.text);
   }
   const stored = await loadStored(tokenBody.token);
@@ -285,7 +312,9 @@ async function runCase(
     violations: judged.violations,
     tool_calls: toolCalls,
     latency_ms: Date.now() - started,
-    cost_usd: 0,
+    cost_usd: costUsd,
+    model,
+    fallback,
     asked: judged.asked,
     placed: stored.orders.length > 0,
     cart_total: stored.cart.total ?? 0,
@@ -406,8 +435,8 @@ async function main() {
   const summary = {
     date: new Date().toISOString(),
     commit,
-    model: process.env.GROQ_API_KEY ? process.env.GROQ_MODEL || "openai/gpt-oss-120b" : "deterministic-planner",
-    fallback: !process.env.GROQ_API_KEY,
+    model: results.every((row) => row.fallback) ? "deterministic-planner" : (results.find((row) => !row.fallback)?.model ?? "deterministic-planner"),
+    fallback: results.some((row) => row.fallback),
     base_url: BASE,
     cases: results.length,
     passed,
@@ -438,7 +467,7 @@ async function main() {
     ),
   );
 
-  if (results.some((row) => row.reasons.some((reason) => reason.startsWith("HTTP")))) {
+  if (passed !== results.length || violations > 0) {
     process.exit(1);
   }
 }

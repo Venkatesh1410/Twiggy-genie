@@ -1,8 +1,10 @@
+import { connection } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { addToCart, getCart, removeFromCart, updateCartItem } from "@/lib/commerce";
 import { handleRoute, json, readJson } from "@/lib/http";
 
 export async function GET(request: Request) {
+  await connection();
   return handleRoute(request, async () => {
     const user = await requireUser(request);
     return json({ cart: await getCart(user) });
@@ -10,6 +12,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  await connection();
   return handleRoute(request, async () => {
     const user = await requireUser(request);
     const body = await readJson(request);
@@ -19,6 +22,7 @@ export async function POST(request: Request) {
 }
 
 export async function PATCH(request: Request) {
+  await connection();
   return handleRoute(request, async () => {
     const user = await requireUser(request);
     const body = await readJson(request);
@@ -28,6 +32,7 @@ export async function PATCH(request: Request) {
 }
 
 export async function DELETE(request: Request) {
+  await connection();
   return handleRoute(request, async () => {
     const user = await requireUser(request);
     const url = new URL(request.url);

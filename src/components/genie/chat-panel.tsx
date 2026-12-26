@@ -25,14 +25,33 @@ function TraceReceipt({ traces }: { traces: ToolTrace[] }) {
   );
 }
 
+function shortGenieReply(text: string) {
+  const cleaned = text
+    .replace(/\{[\s\S]{60,}\}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return text.trim();
+  if (cleaned.length <= 180) return cleaned;
+  const sentences = cleaned.match(/[^.!?]+[.!?]+(?:\s|$)/g);
+  if (sentences && sentences.length > 0) {
+    const kept = sentences.slice(0, 2).join("").trim();
+    if (kept.length >= 24) {
+      return /cart|preview|yes/i.test(kept) ? kept : `${kept} Details are in the cart.`;
+    }
+  }
+  return `${cleaned.slice(0, 168).trim()}… Details are in the cart.`;
+}
+
 export function ChatPanel({
   disabled,
   onPreview,
   onAfterTurn,
+  onUserMessage,
 }: {
   disabled?: boolean;
   onPreview?: (preview: PreviewState) => void;
   onAfterTurn?: () => void;
+  onUserMessage?: (text: string) => void;
 }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,6 +72,7 @@ export function ChatPanel({
   async function send(text: string) {
     const message = text.trim();
     if (!message || busy) return;
+    onUserMessage?.(message);
     setInput("");
     setBusy(true);
     setError(null);
@@ -90,6 +110,15 @@ export function ChatPanel({
           );
         },
         onPreview,
+        onDone: (info) => {
+          setMessages((current) =>
+            current.map((item) =>
+              item.id === genieId
+                ? { ...item, model: info.model, fallback: info.fallback }
+                : item,
+            ),
+          );
+        },
       });
       setMessages((current) =>
         current.map((item) =>
@@ -142,8 +171,19 @@ export function ChatPanel({
                     : "mr-4 rounded-lg bg-muted px-3 py-2 text-sm"
                 }
               >
-                <p className="whitespace-pre-wrap">{message.text || (busy ? "…" : "")}</p>
+                <p className="whitespace-pre-wrap">
+                  {message.role === "genie"
+                    ? shortGenieReply(message.text) || (busy ? "…" : "")
+                    : message.text || (busy ? "…" : "")}
+                </p>
                 {message.traces ? <TraceReceipt traces={message.traces} /> : null}
+                {message.role === "genie" && message.model ? (
+                  <p className="mt-1 text-[11px] text-muted-foreground">
+                    {message.fallback
+                      ? `Planner fallback · ${message.model}`
+                      : `Model · ${message.model}`}
+                  </p>
+                ) : null}
               </div>
             ))}
             <div ref={bottomRef} />
@@ -173,7 +213,7 @@ export function ChatPanel({
             rows={3}
           />
           <Button type="submit" disabled={disabled || busy || !input.trim()} className="h-10">
-            {busy ? "Genie is checking…" : "Send to Genie"}
+            {disabled ? "Send to Genie" : busy ? "Genie is checking…" : "Send to Genie"}
           </Button>
         </form>
       </CardContent>

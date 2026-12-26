@@ -186,29 +186,157 @@
 
 .twiggy-still[data-inside="true"] {
   background:
-    radial-gradient(80% 50% at 50% 0%, #ffd089 0%, transparent 55%),
+    radial-gradient(80% 50% at 50% 0%, var(--twiggy-lamp, #ffd089) 0%, transparent 55%),
     linear-gradient(180deg, #3a2418 0%, #6b3f24 42%, #c4a06a 100%);
+}
+
+.twiggy-still[data-mood="jain"] {
+  --still-lamp: #dcecc8;
+  --still-window: #c5ddb0;
+  --still-wood: #5c4a32;
+  --still-wall: #c5cbb0;
+  --still-floor: #7a6848;
+  --still-sky-top: #1c2820;
+  --still-sky-mid: #3a5340;
+}
+
+.twiggy-still[data-mood="night"] {
+  --still-lamp: #ffc078;
+  --still-window: #e8a050;
+  --still-wood: #2a1c18;
+  --still-wall: #3d2c28;
+  --still-floor: #241814;
+  --still-sky-top: #07050a;
+  --still-sky-mid: #141018;
+}
+
+.twiggy-still[data-mood="dessert"] {
+  --still-lamp: #ffe0d2;
+  --still-window: #ffd0c0;
+  --still-wood: #7a4e3a;
+  --still-wall: #e2c2b0;
+  --still-floor: #a07058;
+  --still-sky-top: #2a1c28;
+  --still-sky-mid: #6a4050;
+}
+
+.twiggy-still[data-mood="spicy"] {
+  --still-lamp: #ff9a3c;
+  --still-window: #ff7a28;
+  --still-wood: #6a3018;
+  --still-wall: #c48458;
+  --still-floor: #7a3e22;
+  --still-sky-top: #1a0c0a;
+  --still-sky-mid: #5a2418;
+}
+
+.twiggy-still[data-mood="jain"],
+.twiggy-still[data-mood="night"],
+.twiggy-still[data-mood="dessert"],
+.twiggy-still[data-mood="spicy"] {
+  background:
+    radial-gradient(120% 70% at 50% 110%, var(--still-lamp) 0%, transparent 45%),
+    linear-gradient(180deg, var(--still-sky-top) 0%, var(--still-sky-mid) 42%, var(--still-wood) 100%);
+}
+
+.twiggy-still[data-inside="true"][data-mood="jain"],
+.twiggy-still[data-inside="true"][data-mood="night"],
+.twiggy-still[data-inside="true"][data-mood="dessert"],
+.twiggy-still[data-inside="true"][data-mood="spicy"] {
+  background:
+    radial-gradient(80% 50% at 50% 0%, var(--still-lamp) 0%, transparent 55%),
+    linear-gradient(180deg, var(--still-wood) 0%, var(--still-wall) 48%, var(--still-floor) 100%);
+}
+
+.twiggy-still-sky {
+  position: absolute;
+  inset: 0 0 28% 0;
+  background: linear-gradient(180deg, rgb(20 12 28 / 20%), transparent);
+}
+
+.twiggy-still-neighbor {
+  position: absolute;
+  bottom: 22%;
+  width: min(22vw, 180px);
+  height: min(38vh, 260px);
+  background: #2a2028;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 6%);
+}
+
+.twiggy-still-neighbor-left {
+  left: 0;
+  border-radius: 0 8px 0 0;
+}
+
+.twiggy-still-neighbor-right {
+  right: 0;
+  border-radius: 8px 0 0 0;
+}
+
+.twiggy-still-sidewalk {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 22%;
+  background: linear-gradient(180deg, #6d6258, #3a342e);
+}
+
+.twiggy-still-streetlamp {
+  position: absolute;
+  bottom: 22%;
+  width: 10px;
+  height: 28%;
+  background: #2a221c;
+}
+
+.twiggy-still-streetlamp::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  width: 22px;
+  height: 22px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: var(--still-lamp, #ffd089);
+  box-shadow: 0 0 28px var(--still-lamp, #ffd089);
 }
 
 .twiggy-still-building {
   position: absolute;
   left: 50%;
   bottom: 18%;
-  width: min(78vw, 420px);
-  height: min(52vh, 340px);
+  width: min(78vw, 460px);
+  height: min(54vh, 360px);
   transform: translateX(-50%);
   border-radius: 10px 10px 4px 4px;
-  background: linear-gradient(180deg, #7a4a2c, #4e2d1b);
+  background: linear-gradient(180deg, var(--still-wood, #7a4a2c), #4e2d1b);
   box-shadow: 0 20px 50px rgb(0 0 0 / 35%);
+}
+
+.twiggy-still-awning {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  top: 18%;
+  height: 10%;
+  border-radius: 4px;
+  background: repeating-linear-gradient(
+    90deg,
+    #c4531a 0 18px,
+    #f6ead4 18px 36px
+  );
+  box-shadow: 0 8px 16px rgb(0 0 0 / 25%);
 }
 
 .twiggy-still-window {
   position: absolute;
   width: 18%;
-  height: 28%;
+  height: 26%;
   border-radius: 4px;
-  background: radial-gradient(circle at 50% 40%, #ffe7b0, #f0a24a);
-  box-shadow: 0 0 24px #ffbf66;
+  background: radial-gradient(circle at 50% 40%, #ffe7b0, var(--still-window, #f0a24a));
+  box-shadow: 0 0 24px var(--still-window, #ffbf66);
 }
 
 .twiggy-still-door {
@@ -216,17 +344,29 @@
   left: 50%;
   bottom: 0;
   width: 22%;
-  height: 48%;
+  height: 46%;
   transform: translateX(-50%);
   border-radius: 8px 8px 0 0;
   background: linear-gradient(180deg, #3d2416, #2a170e);
   border: 3px solid #d7b07a;
+  z-index: 1;
+}
+
+.twiggy-still-stoop {
+  position: absolute;
+  left: 50%;
+  bottom: -8%;
+  width: 34%;
+  height: 8%;
+  transform: translateX(-50%);
+  background: #8a7560;
+  border-radius: 2px;
 }
 
 .twiggy-still-sign {
   position: absolute;
   left: 50%;
-  top: 10%;
+  top: 8%;
   transform: translateX(-50%);
   padding: 0.35rem 0.9rem;
   border-radius: 999px;
@@ -234,25 +374,278 @@
   color: #6b3f24;
   font-family: var(--font-fraunces), serif;
   letter-spacing: 0.04em;
-  box-shadow: 0 0 18px #ffd089;
+  box-shadow: 0 0 18px var(--still-lamp, #ffd089);
+  z-index: 2;
+}
+
+.twiggy-still-ceiling {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 18%;
+  background: linear-gradient(180deg, #2a1810, transparent);
+}
+
+.twiggy-still-backwall {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  top: 12%;
+  height: 42%;
+  background: linear-gradient(180deg, var(--still-wall, #c9a27a), #a07850);
+  box-shadow: inset 0 -20px 40px rgb(0 0 0 / 18%);
+}
+
+.twiggy-still-wall {
+  position: absolute;
+  top: 10%;
+  bottom: 18%;
+  width: 12%;
+  background: linear-gradient(180deg, #8a5a38, var(--still-wall, #b8895c));
+}
+
+.twiggy-still-wall-left {
+  left: 0;
+}
+
+.twiggy-still-wall-right {
+  right: 0;
+}
+
+.twiggy-still-floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 38%;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      rgb(0 0 0 / 8%) 0 2px,
+      transparent 2px 48px
+    ),
+    linear-gradient(180deg, var(--still-floor, #8a5a32), #5a381c);
+}
+
+.twiggy-still-lamp {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border-radius: 50%;
+  background: var(--still-lamp, #ffd089);
+  box-shadow: 0 0 36px 10px var(--still-lamp, #ffd089);
 }
 
 .twiggy-still-table {
   position: absolute;
   left: 50%;
-  bottom: 16%;
-  width: min(70vw, 280px);
-  height: 18%;
+  bottom: 14%;
+  width: min(70vw, 320px);
+  height: 16%;
   transform: translateX(-50%);
   border-radius: 50%;
   background: radial-gradient(circle at 50% 40%, #f3e2c4, #b9844a);
   box-shadow: 0 18px 30px rgb(0 0 0 / 25%);
 }
 
+.twiggy-still-side-table {
+  position: absolute;
+  bottom: 28%;
+  width: min(22vw, 120px);
+  height: 8%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 40%, #e8d3ae, #a87848);
+  box-shadow: 0 10px 18px rgb(0 0 0 / 22%);
+}
+
+.twiggy-still-chair {
+  position: absolute;
+  bottom: 12%;
+  width: 42px;
+  height: 54px;
+  border-radius: 10px 10px 4px 4px;
+  background: #5a3820;
+}
+
+.twiggy-still-chair-left {
+  left: calc(50% - min(38vw, 190px));
+}
+
+.twiggy-still-chair-right {
+  right: calc(50% - min(38vw, 190px));
+}
+
+.twiggy-still-host {
+  position: absolute;
+  right: 14%;
+  bottom: 18%;
+  width: 54px;
+  height: 120px;
+}
+
+.twiggy-still-host-head {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 28px;
+  height: 28px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: #c9956a;
+}
+
+.twiggy-still-host-body {
+  position: absolute;
+  left: 50%;
+  top: 26px;
+  width: 40px;
+  height: 78px;
+  transform: translateX(-50%);
+  border-radius: 18px 18px 10px 10px;
+  background: #f3e6cf;
+}
+
+.twiggy-still-host-lamp {
+  position: absolute;
+  right: -4px;
+  top: 48px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--still-lamp, #ffd089);
+  box-shadow: 0 0 16px var(--still-lamp, #ffd089);
+}
+
+.twiggy-still-doorway {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: min(42vw, 220px);
+  height: 46%;
+  transform: translateX(-50%);
+  border: 10px solid #3a2216;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(180deg, rgb(20 12 8 / 35%), transparent);
+  pointer-events: none;
+}
+
+.twiggy-shell {
+  min-height: 100dvh;
+  overflow-y: auto;
+}
+
+.twiggy-header {
+  position: relative;
+  z-index: 30;
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.75rem 0.85rem 0.5rem;
+}
+
+.twiggy-header-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.6rem 0.8rem;
+}
+
+.twiggy-title {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.twiggy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.45rem;
+}
+
+.twiggy-moods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.twiggy-street-main,
+.twiggy-table-main {
+  position: relative;
+  z-index: 20;
+}
+
+.twiggy-preview {
+  border: 2px solid var(--primary);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
+}
+
+.twiggy-yes {
+  min-height: 2.75rem;
+  min-width: 8rem;
+  font-size: 1rem;
+  font-weight: 650;
+}
+
+.twiggy-cart-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 30;
+  padding: 0.7rem 0.75rem calc(0.7rem + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklch, var(--card) 94%, transparent);
+}
+
+.twiggy-stale-cart {
+  opacity: 0.62;
+  filter: grayscale(0.35);
+}
+
+@media (max-width: 767px) {
+  .twiggy-table-main {
+    padding-bottom: 5.5rem;
+  }
+
+  .twiggy-street-main {
+    min-height: auto;
+    justify-content: flex-start;
+    padding-top: 38vh;
+    padding-bottom: 1.25rem;
+  }
+
+  .twiggy-still-building {
+    width: min(86vw, 340px);
+    height: min(32vh, 220px);
+    bottom: 52%;
+  }
+
+  .twiggy-still-neighbor {
+    bottom: 52%;
+    height: min(26vh, 170px);
+  }
+
+  .twiggy-still-sidewalk {
+    height: 52%;
+  }
+
+  .twiggy-still-streetlamp {
+    bottom: 52%;
+  }
+
+  .twiggy-still-host {
+    right: 6%;
+    transform: scale(0.86);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .twiggy-still,
-  .twiggy-still * {
+  .twiggy-still *,
+  .twiggy-shell,
+  .twiggy-shell * {
     animation: none !important;
     transition: none !important;
+    scroll-behavior: auto !important;
   }
 }
