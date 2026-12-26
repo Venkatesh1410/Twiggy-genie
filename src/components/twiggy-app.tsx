@@ -88,6 +88,12 @@ function tableStateFromUi(input: {
 }): TableFigureState {
   if (input.lastReply && isRefusalReply(input.lastReply) && !input.chatBusy) return "refused";
   if (input.chatBusy) return input.chatPhase ?? "searching";
+  if (input.lastReply && /\bis placed\b/i.test(input.lastReply)) {
+    const placedStatus = input.orderStatus?.toUpperCase();
+    if (placedStatus === "OUT_FOR_DELIVERY") return "sending";
+    if (placedStatus === "DELIVERED") return "delivered";
+    return "cooking";
+  }
   if (input.previewOpen) return "waiting";
   const status = input.orderStatus?.toUpperCase();
   if (status === "OUT_FOR_DELIVERY") return "sending";
@@ -324,6 +330,7 @@ export function TwiggyApp() {
       if (next) setOrder(next);
       setPreview(null);
       await refreshCart();
+      await refreshLatestOrder();
     } catch (err) {
       setPreviewError(formatApiError(err, "POST /api/orders"));
     } finally {
@@ -630,19 +637,17 @@ export function TwiggyApp() {
                     setPreview(next);
                     setCartOpen(false);
                   }}
-                  onAfterTurn={() => {
-                    void (async () => {
-                      await refreshCart();
-                      try {
-                        const body = await api("/api/cart");
-                        if (normalizeCart(body).items.length === 0) {
-                          setPreview(null);
-                        }
-                      } catch {
-                        /* keep the last cart error path in refreshCart */
+                  onAfterTurn={async () => {
+                    await refreshCart();
+                    try {
+                      const body = await api("/api/cart");
+                      if (normalizeCart(body).items.length === 0) {
+                        setPreview(null);
                       }
-                      await refreshLatestOrder();
-                    })();
+                    } catch {
+                      /* keep the last cart error path in refreshCart */
+                    }
+                    await refreshLatestOrder();
                   }}
                 />
               </TabsContent>

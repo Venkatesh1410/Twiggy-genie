@@ -80,7 +80,7 @@ export function ChatPanel({
 }: {
   disabled?: boolean;
   onPreview?: (preview: PreviewState) => void;
-  onAfterTurn?: () => void;
+  onAfterTurn?: () => void | Promise<void>;
   onUserMessage?: (text: string) => void;
   onBusyChange?: (busy: boolean) => void;
   onGenieReply?: (text: string) => void;
@@ -182,7 +182,7 @@ export function ChatPanel({
         ),
       );
       onGenieReply?.(finished);
-      onAfterTurn?.();
+      await onAfterTurn?.();
     } catch (err) {
       const messageText = formatApiError(err, "POST /api/chat");
       setError(messageText);
