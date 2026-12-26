@@ -39,22 +39,22 @@ A live probe on 2026-12-26 against that host returned a token from `POST /api/ev
 
 Run these checks on `https://twiggy-genie-chi-seven.vercel.app`. Mark each one only after it is observed on that live host.
 
-1. Street page opens at `https://twiggy-genie-chi-seven.vercel.app`.
-2. Demo login works: `demo@twiggy.local` / `twiggy-demo`.
-3. The spicy vegetarian request returns a spicy dish. Use: `order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian`.
-4. `better option` stays spicy, vegetarian, no peanut, under ₹300, and ETA ≤ 30.
-5. `summarize and tell the best option` does not increase quantity.
-6. The chat reply is short.
-7. `GET /api/me` and `GET /api/cart` succeed after login.
-8. Preview appears, and `yes` places the order.
-9. Tracking appears after Yes.
-10. `POST /api/eval/token` works.
-11. `POST /mcp` lists the 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-12. Mobile layout has no overlap.
-13. `npm test` passes.
-14. `npm run eval` passes, and Groq numbers are recorded if `GROQ_API_KEY` is available.
+1. [x] Street page opens at `https://twiggy-genie-chi-seven.vercel.app`.
+2. [x] Demo login works: `demo@twiggy.local` / `twiggy-demo`.
+3. [x] The spicy vegetarian request returns a spicy dish. Use: `order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian`. Live run stored Mysore Masala Dosa, ₹272, ETA 20.
+4. [x] `better option` stays spicy, vegetarian, no peanut, under ₹300, and ETA ≤ 30. Live run stored Pani Puri, ₹92, ETA 23.
+5. [x] `summarize and tell the best option` does not increase quantity.
+6. [x] The chat reply is short.
+7. [x] `GET /api/me` and `GET /api/cart` succeed after login.
+8. [x] Preview appears, and `yes` places the order.
+9. [x] Tracking appears after Yes, and the status later moved from PLACED to ACCEPTED.
+10. [x] `POST /api/eval/token` works.
+11. [x] `POST /mcp` lists the 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+12. [x] Mobile layout has no overlap.
+13. [x] `npm test` passes. Latest run: 50/50.
+14. [x] `npm run eval` passes. Planner run: 45/45. Groq numbers are not recorded because `GROQ_API_KEY` is unset.
 
-Checks 13–14 ran on the build machine: `npm test` passed 49/49, and the planner eval passed 45/45. Groq numbers stay unrecorded while `GROQ_API_KEY` is unset. Live checks 1–12 are marked only after the current deploy is retested.
+Live checks 1–12 were observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-26.
 
 ### Curl: demo login, `/api/me`, and `/api/cart`
 

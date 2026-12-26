@@ -117,7 +117,7 @@ Use `https://twiggy-genie-chi-seven.vercel.app`.
 5. Ask: `better option`. Confirm the new dish is still spicy, veg, no peanut, under ₹300, ETA ≤ 30, quantity 1.
 6. Ask: `summarize and tell the best option`. Quantity must stay 1.
 7. Press **Yes**, or type `yes`.
-8. Show tracking on the table.
+8. Show tracking on the table. The live retest placed one ₹272 order, then the same order moved from PLACED to ACCEPTED.
 
 ## MCP demo script
 
@@ -142,7 +142,8 @@ Eval curl is the token request above. Judge with `GET /api/cart` and `GET /api/o
 ## Known limits
 
 - Live URL: `https://twiggy-genie-chi-seven.vercel.app`.
-- Groq numbers were not measured. `GROQ_API_KEY` is unset, so live Genie uses the planner. Planner eval cost is $0 because no model ran.
+- Groq numbers were not measured. `GROQ_API_KEY` is unset, so live Genie uses the planner. Planner eval cost is $0 because no model ran. `/api/health` reports `groq: false`.
+- GitHub homepage is still empty. The available GitHub token returned 403 when asked to set it. The live URL is in this README.
 - Intent 1’s `expect` block has no ETA flag. The 30-minute limit is a planner check, not an eval `expect`.
 - G2 not done. G3 partial. Bonus not started.
 - Seed and migrate read `data/*.json` and `migrations/*.sql` from disk. The current live health already shows 120 restaurants and 3000 dishes, so those files are present on the host.
