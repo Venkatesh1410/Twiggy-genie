@@ -317,7 +317,6 @@ export function ChatPanel({
   const [cartFacts, setCartFacts] = useState<GenieDishFacts | null>(null);
   const [usualPrompt, setUsualPrompt] = useState<string | null>(null);
   const [voiceNote, setVoiceNote] = useState<string | null>(null);
-  const [suggestionPrompts, setSuggestionPrompts] = useState<string[]>([]);
   const [liveOrder, setLiveOrder] = useState<{ id: string; status: string; total?: number } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -381,14 +380,6 @@ export function ChatPanel({
       })
       .catch(() => {
         /* preference memory is optional on a fresh account */
-      });
-    void api<{ dishes?: Array<{ name: string; price: number }> }>("/api/suggestions")
-      .then((body) => {
-        if (cancelled) return;
-        setSuggestionPrompts((body.dishes ?? []).slice(0, 3).map((dish) => `${dish.name} · ₹${dish.price}`));
-      })
-      .catch(() => {
-        /* suggestions stay hidden if the catalogue lookup fails */
       });
     return () => {
       cancelled = true;
@@ -720,29 +711,16 @@ export function ChatPanel({
             Sign in to talk with Genie.
           </p>
         ) : null}
-        {empty && !disabled && (usualPrompt || suggestionPrompts.length > 0) ? (
+        {empty && !disabled && usualPrompt ? (
           <div style={{ display: "grid", gap: "0.45rem" }}>
-            {usualPrompt ? (
-              <button
-                type="button"
-                onClick={() => void send("my usual")}
-                disabled={busy}
-                style={chipButton}
-              >
-                {usualPrompt}
-              </button>
-            ) : null}
-            {suggestionPrompts.map((label) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => void send(`I want ${label.split(" · ")[0]}`)}
-                disabled={busy}
-                style={chipButton}
-              >
-                {label}
-              </button>
-            ))}
+            <button
+              type="button"
+              onClick={() => void send("my usual")}
+              disabled={busy}
+              style={chipButton}
+            >
+              {usualPrompt}
+            </button>
           </div>
         ) : null}
         {shownOrder ? (
