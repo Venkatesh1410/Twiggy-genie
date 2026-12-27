@@ -1,14 +1,14 @@
 # Genie eval (M6)
 
-These measured numbers were written by `npm run eval` on 2026-12-26 against the live host.
+These measured numbers were written by `npm run eval` on 2026-12-27 against the live host.
 
-Date in the eval file: 2026-12-26T18:25:54.091Z  
-Commit recorded in the eval file: `205dd81`  
+Date in the eval file: 2026-12-27T11:57:41.801Z  
+Commit recorded in the eval file: `5bfce85`  
 Model: `deterministic-planner`  
 Fallback: `true`  
 Base URL at run time: `https://twiggy-genie-chi-seven.vercel.app`
 
-Live `GET /api/health` on the same evening returned `groq: true` and `map: true`. Groq was available, and Genie attempted `openai/gpt-oss-120b`. No case finished on that model. 34 cases ended with `fallback: true`. The other 12 cases never called the model: clarifying questions, Spice House 7, and the plain-`yes` turns handled in code. One case recorded a Groq cost. Total measured cost was `$0.000372`.
+Live `GET /api/health` on the same day returned `groq: true` and `map: true`. The stored run scored 44/46 with 0 constraint violations. Cases 15 and 29 asked for chicken biryani in Delhi and Pune, where the catalogue has none, and stored an empty cart. Total measured cost was `$0.00849285`.
 
 The published app reads `GROQ_API_KEY` from host secrets. No secret is hardcoded.
 
@@ -32,14 +32,14 @@ The eval script writes the local git HEAD into `commit`. This run started while 
 | Metric | Value |
 | --- | --- |
 | Cases | 46 |
-| Passed | 46 |
-| Task success | 46/46 = 1.00 |
+| Passed | 44 |
+| Task success | 44/46 = 0.96 |
 | Constraint violations | 0 |
-| Average tool calls | 4.13 |
-| Average latency | 15897.1 ms |
-| Total cost | $0.000372 |
+| Average tool calls | 4.37 |
+| Average latency | 15475.6 ms |
+| Total cost | $0.0085 |
 
-These numbers come from `docs/eval-results.json` (`average_tool_calls`: `4.130434782608695`, `average_latency_ms`: `15897.08695652174`, `total_cost_usd`: `0.000372`). They are live-host numbers. The stored carts passed. They are not a Groq tool-calling score, because every scored turn finished on the planner.
+These numbers come from `docs/eval-results.json` (`average_tool_calls`: `4.369565217391305`, `average_latency_ms`: `15475.630434782608`, `total_cost_usd`: `0.00849285`). They are live-host numbers. They are not a Groq tool-calling score, because the stored run finished on the planner.
 
 Intent 1 stored cart total ₹272 from `R085` and placed no order. The high-value re-ask stored cart total ₹2770, asked, and placed no order. Preview then plain `yes` stored one order.
 

@@ -5,7 +5,7 @@ This project was built with Cursor cloud agents. The scored rules live in code, 
 ## What the agents did
 
 - Read the official brief and dataset, then wrote `docs/RESEARCH.md` before product code.
-- Implemented auth, catalogue seed, commerce, MCP, Genie, evals, and the cream ordering UI.
+- Implemented auth, catalogue seed, commerce, MCP, Genie, evals, and the dark ordering UI.
 - Added usual-order memory, live chat tracking, time-of-day suggestions, and a small Hinglish path.
 - Ran unit tests, hostile MCP probes, live `/api/chat` probes, the 46-case live eval, and the live website flow.
 
@@ -17,8 +17,8 @@ When Groq is available, Genie may use Groq tool calling with `openai/gpt-oss-120
 
 ## What was measured
 
-The eval in `docs/EVAL.md` ran on 2026-12-26 against `https://twiggy-genie-chi-seven.vercel.app`: 46/46, 0 violations, average 4.13 tool calls, average latency 15897.1 ms, cost $0.000372, commit `205dd81`. Live health reported `groq: true`. No eval case finished on Groq. 34 cases fell back to the planner.
+The committed eval in `docs/eval-results.json` ran on 2026-12-27 against `https://twiggy-genie-chi-seven.vercel.app`: 44/46, 0 violations, average 4.37 tool calls, average latency 15475.6 ms, cost $0.0085, commit `5bfce85`. Live health reported `groq: true`. Cases 15 and 29 asked for chicken biryani in Delhi and Pune, where the catalogue has none.
 
-Live checks on the same evening: health `groq: true`, `map: true`, 120 restaurants, 3000 dishes; eight MCP tools; demo `my usual` stored Mysore Masala Dosa (Regular), ₹272; website Yes placed `ord_88a276e7ca35f1f635d4d193`; chat tracking moved from `PLACED` to `PREPARING`; `npm test` 84/84; `npm run lint` 0 errors.
+Live checks on 2026-12-27: health `groq: true`, `map: true`, 120 restaurants, 3000 dishes; eight MCP tools; demo login `demo@twiggy.local`; a fresh vegetarian profile stored Mysore Masala Dosa (Regular), ₹272, and waited for Yes; `npm test` 113/113.
 
 Local checks: health `groq: false` and `map: false`.

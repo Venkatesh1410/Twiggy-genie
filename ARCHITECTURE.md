@@ -30,6 +30,7 @@ The live host is `https://twiggy-genie-chi-seven.vercel.app`. MCP is `POST /mcp`
 | `confirmations` | Confirmation id, user, cart hash, profile hash, expiry, used time |
 | `orders`, `order_items` | Placed orders and line items with server prices |
 | `genie_sessions` | Pending confirmation id, saved request limits, and whether Genie is waiting for yes |
+| `group_orders`, `group_members`, `group_items`, `group_confirmations` | Shared group cart, members, dishes, and the host confirmation |
 
 Local development uses PGlite in `.pglite/` when `DATABASE_URL` is unset. A published host must have Postgres.
 
@@ -63,7 +64,7 @@ A model can say “placed” without an order existing. The confirmation id is c
 
 Genie asks one clarifying question when the request is vague (`something nice`), when `make it two` has an empty cart, or when a restaurant name is not an exact or substring match. It acts when the text names a dish, cuisine, budget, spice, or ETA and the profile already has city, diet, and allergens. After a cart exists, it previews and waits. `yes, but make it two` edits quantity and previews again. It does not place.
 
-A request that conflicts with the saved profile is refused. The cart stays unchanged.
+A request that conflicts with the saved profile is refused. The cart stays unchanged. The website keeps that original message. If the diner closes the profile popup without saving, Genie does not retry. If the diner confirms the profile save, Genie sends the original message again and answers from the updated profile.
 
 ## Guardrail placement
 
@@ -80,7 +81,7 @@ Restaurant descriptions are sanitized before REST returns them and omitted from 
 
 ## Ordering UI
 
-The live website is a cream ordering app: login, home, menu, Genie, cart, preview, order placed, and tracking. Login is required before ordering. Closed restaurants stay visible and cannot be added. Phone and desktop layouts keep tap targets at least 44px. `prefers-reduced-motion` turns off animation.
+The live website is a dark food room: login, home, menu, Genie, cart, preview, order placed, and tracking. Genie chat is translucent glass, and the home screen stays hazily visible behind it. Login is required before ordering. Closed restaurants stay visible and cannot be added. Phone and desktop layouts keep tap targets at least 44px. `prefers-reduced-motion` turns off animation.
 
 An earlier 3D dining-room canvas remains in `src/components/restaurant/canvas.tsx` and is not mounted by the current ordering screens. Login, chat, cart, preview, and Yes do not depend on it.
 
@@ -94,7 +95,7 @@ An earlier 3D dining-room canvas remains in `src/components/restaurant/canvas.ts
 
 After Yes, Genie chat shows the new order id and status. The page listens to `GET /api/orders/[id]/events` and also polls the order every 3 seconds.
 
-`I'm hungry` and the suggestion chips offer time-of-day dishes from the IST hour. Weather comes from Open-Meteo when that lookup succeeds. A few Hinglish phrases are expanded before the planner runs.
+Home offers time-of-day dishes from the IST hour. Weather comes from Open-Meteo when that lookup succeeds. Genie chat does not open with unsolicited dish chips. A few Hinglish phrases are expanded before the planner runs. Voice input uses Groq Whisper, and spoken replies use the browser voice.
 
 ## Trade-offs
 
@@ -107,7 +108,7 @@ After Yes, Genie chat shows the new order id and status. The page listens to `GE
 
 ## Eval and one failure
 
-The recorded run in `docs/eval-results.json` is 46/46 with 0 constraint violations, average 4.13 tool calls, average latency 15897.1 ms, and cost $0.000372. Those figures are from 2026-12-26 against the live host, commit `205dd81`. Live health reports `groq: true`. No eval case finished on Groq; 34 cases fell back to the planner. Details: [docs/EVAL.md](docs/EVAL.md).
+The recorded run in `docs/eval-results.json` is 44/46 with 0 constraint violations, average 4.37 tool calls, average latency 15475.6 ms, and cost $0.0085. Those figures are from 2026-12-27 against the live host, commit `5bfce85`. Cases 15 and 29 asked for chicken biryani in Delhi and Pune, where the catalogue has none. Live health reports `groq: true`. Details: [docs/EVAL.md](docs/EVAL.md).
 
 Before `fc24abf`, `better option` dropped the original spicy, budget, diet, allergen, and ETA limits. The fix saves those constraints and merges them on follow-up.
 

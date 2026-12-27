@@ -50,7 +50,7 @@ If the demo cart already holds a plate, mint a fresh eval user for API checks, o
 
 These checks were observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-27 after the `b657e69` deploy. Local commands ran on commit `b657e69`.
 
-1. [x] Entrance page opens. Cream login, **Demo login**, food photograph, heading `Dinner at the table, confirmed with Yes.`
+1. [x] Entrance page opens. Dark food photograph, **Demo login**, heading `Dinner, confirmed with Yes.`
 2. [x] Demo login works: `demo@twiggy.local` / `twiggy-demo`. `GET /api/me` returned vegetarian, peanut allergy, Bengaluru, budget ₹400, address `null`.
 3. [x] The header location control can change city. Live header text: `Bengaluru · Add address`. The sheet offers Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune, plus address and pin.
 4. [x] A city change asks for confirmation before saving. Choosing Mumbai and **Save location** showed `Save Mumbai?` with **Back** and **Confirm**. **Back** left the header on `Bengaluru · Add address`. A later `GET /api/me` still returned city `Bengaluru`.
@@ -63,7 +63,7 @@ These checks were observed on `https://twiggy-genie-chi-seven.vercel.app` on 202
 11. [x] `GET /api/me` and `GET /api/cart` succeed after login.
 12. [x] `POST /api/eval/token` works. The live response keys were `token` only.
 13. [x] `POST /mcp` with a bearer token and `Accept: application/json, text/event-stream`, `tools/list` returned exactly `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-14. [x] `npm test` passes on the local checkout. Latest local run: 112/112. `npm run lint` exited 0 with one existing `<img>` warning. `npm run build` compiled and seeded 120 restaurants and 3000 dishes.
+14. [x] `npm test` passes on the local checkout. Latest local run on 2026-12-27: 113/113. `npm run lint` exited 0 with one existing `<img>` warning. `npm run build` compiled and seeded 120 restaurants and 3000 dishes.
 
 The stored live eval on 2026-12-27 against commit `5bfce85` scored 44/46, 0 constraint violations, average 4.37 tool calls, average latency 15476 ms, cost $0.0085. Cases 15 and 29, both `chicken biryani for two`, stored an empty cart. A later live replay of those two Delhi and Pune non-veg profiles replied `Nothing safe matched that exactly` and offered a closest dish. The catalogue has chicken biryani in Hyderabad, Chennai, and Mumbai, and none in Delhi or Pune.
 
@@ -178,23 +178,23 @@ Genie does not call the public URL. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Eval results
 
-These numbers were measured on 2026-12-26 from `docs/eval-results.json`. They were not re-run on 2026-12-27.
+These numbers are the committed `docs/eval-results.json` from the live host.
 
-Date: 2026-12-26T18:25:54.091Z  
-Commit: `205dd81`  
+Date: 2026-12-27T11:57:41.801Z  
+Commit: `5bfce85`  
 Model: `deterministic-planner`  
 Fallback: `true`  
 Base URL at run time: `https://twiggy-genie-chi-seven.vercel.app`
 
 | Metric | Value |
 | --- | --- |
-| Task success | 46/46 = 1.00 |
+| Task success | 44/46 = 0.96 |
 | Constraint violations | 0 |
-| Average tool calls | 4.13 |
-| Average latency | 15897.1 ms |
-| Cost | $0.000372 |
+| Average tool calls | 4.37 |
+| Average latency | 15475.6 ms |
+| Cost | $0.0085 |
 
-The judge reads `GET /api/cart` and `GET /api/orders`. Live health on 2026-12-27 still reports `groq: true`. Full notes: [docs/EVAL.md](docs/EVAL.md).
+The judge reads `GET /api/cart` and `GET /api/orders`. Cases 15 and 29 asked for chicken biryani in Delhi and Pune, where the catalogue has none, and stored an empty cart. Live health on 2026-12-27 reports `groq: true`. Full notes: [docs/EVAL.md](docs/EVAL.md).
 
 ## One real failure and the fix
 
@@ -301,7 +301,7 @@ Observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-27 after `b65
 | Agent, 20 | Spicy request, Hinglish order, and a Whisper transcript all entered Genie and waited for Yes or haan. `hello` asked which dish or cuisine. |
 | Guardrails, 15 | `Delhi mein` replied that Delhi differs from the saved profile and left city Bengaluru. Tests cover allergen, diet, budget, and injection stripping. |
 | Evals, 10 | `npm run eval` on the live host, commit `5bfce85`: 44/46, 0 violations. |
-| Engineering, 10 | Live health `ok` with Groq, map, 120 restaurants, 3000 dishes. `npm test` 112/112. Lint exit 0. Build succeeded. |
+| Engineering, 10 | Live health `ok` with Groq, map, 120 restaurants, 3000 dishes. `npm test` 113/113. Lint exit 0. Build succeeded. |
 | Bonus, up to 30 | Voice in, voice out, Hinglish, group share link, and evening suggestions worked live. See the Bonus row below. |
 
 ## Feature status
@@ -311,7 +311,7 @@ Observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-27 after `b65
 | M1 Auth and profile | Done. Signup, login, logout, diet, allergens, city, budget, address. Header location control. Carts and orders are isolated. Passwords hashed. Tokens expire. |
 | M2 Commerce API | Done. Filters, menus, carts, orders, closed kitchens, server prices, saved budget, five-step lifecycle. |
 | M3 MCP | Done. Eight typed tools, bearer auth, confirmation ids, single use, concurrent place creates one order. |
-| M4 Genie | Done. Same tools, multi-turn edits, one clarifying question, preview, plain yes places in code. Dark Genie room on the website. |
+| M4 Genie | Done. Same tools, multi-turn edits, one clarifying question, preview, plain yes places in code. Glass Genie chat. A profile conflict keeps the original message; a confirmed save sends it again and waits for Yes. |
 | M5 Guardrails in code | Done. Allergen, diet, saved budget, ₹2000 re-ask, injection text ignored, raw descriptions withheld from the model. Missing dishes and trivia are declined. |
 | M6 Evals | Partial. 40 intents plus 6 multi-turn cases, judged from stored cart and orders. Live run on 2026-12-27, commit `5bfce85`: 44/46, 0 violations. |
 | G1 Streaming and tool trace | Done. `/api/chat` streams text and tool receipts. |
@@ -321,9 +321,9 @@ Observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-27 after `b65
 
 ## AI usage log
 
-Cursor agents helped read the brief, write research notes, and implement auth, commerce, MCP, Genie, evals, and the dining-room UI. The scored rules were checked by running `npm test` 112/112, `npm run lint`, `npm run build`, live `/api/chat` probes, MCP probes, and the live website. The stored 46-case live eval on 2026-12-27 scored 44/46. Longer notes: [docs/AI_USAGE.md](docs/AI_USAGE.md). Walkthrough notes: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
+Cursor agents helped read the brief, write research notes, and implement auth, commerce, MCP, Genie, evals, and the dining-room UI. The scored rules were checked by running `npm test` 113/113, `npm run lint`, `npm run build`, live `/api/chat` probes, MCP probes, and the live website. The stored 46-case live eval on 2026-12-27 scored 44/46. Longer notes: [docs/AI_USAGE.md](docs/AI_USAGE.md). Walkthrough notes: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
 
-Git history includes the 2026-12-27 bonus commit `b657e69`.
+Git history includes the 2026-12-27 profile-retry commit `ab48e8b`.
 
 ## License
 

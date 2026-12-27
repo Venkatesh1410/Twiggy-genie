@@ -115,7 +115,7 @@ If the road lookup fails, keep the scored ETA on the dish card. Live health repo
 
 9. **What broke?** See the failures below.
 
-10. **Where did AI write code, and what did you check?** Cursor agents wrote research, auth, commerce, MCP, Genie, evals, the dining-room UI, and the Round 2 bonus paths. Checks on 2026-12-27 were `npm test` 112/112, `npm run lint` exit 0, `npm run build`, MCP probes, `/api/chat` probes, and the live website. Say only what you actually ran.
+10. **Where did AI write code, and what did you check?** Cursor agents wrote research, auth, commerce, MCP, Genie, evals, the dining-room UI, and the Round 2 bonus paths. Checks on 2026-12-27 were `npm test` 113/113, `npm run lint` exit 0, `npm run build`, MCP probes, `/api/chat` probes, and the live website. Say only what you actually ran.
 
 11. **Is Groq live?** Live `GET /api/health` on 2026-12-27 returned `groq: true`. Genie may call `openai/gpt-oss-120b`. The live spicy turn finished on `deterministic-planner` with `fallback: true`. The stored 2026-12-26 eval finished every case on the planner. If Groq throws or leaves a cart that does not fit, Genie falls back to the planner.
 
@@ -145,7 +145,7 @@ If the road lookup fails, keep the scored ETA on the dish card. Live health repo
 
 Agents read the brief and dataset, wrote `docs/RESEARCH.md`, and implemented the app. Runtime Groq, when available, may call search, menu, cart, preview, track, and cancel. It does not get descriptions. It cannot place.
 
-What was checked on 2026-12-27: live health `groq: true`, `map: true`, 120 restaurants, 3000 dishes; demo login; header location and city confirmation; dark Genie greeting; sushi refusal; trivia decline; Mumbai permission with city still Bengaluru; eval token; eight MCP tools; spicy cart `D2114` ₹272 ETA 20; chat `yes` placed `ord_32a93864395cc1c5ef3b757e` and tracking moved from `PLACED` to `ACCEPTED`; website Preview **Yes** placed `ord_07105b88ae4e95194b3e85b6` and tracking later showed `Preparing`; `npm test` 99/99; `npm run lint`; `npm run build`. The stored live eval remains 46/46 from 2026-12-26.
+What was checked on 2026-12-27: live health `groq: true`, `map: true`, 120 restaurants, 3000 dishes; demo login restored to vegetarian, peanut, Bengaluru, budget ₹400; header location; glass Genie greeting; eval token; eight MCP tools; spicy cart Mysore Masala Dosa (Regular) ₹272 ETA 20, waiting for Yes; `npm test` 113/113. The stored live eval is 44/46 from commit `5bfce85`.
 
 ## Live demo script
 
