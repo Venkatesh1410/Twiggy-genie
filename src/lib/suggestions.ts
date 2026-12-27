@@ -1,4 +1,5 @@
 import { getMenu, searchRestaurants } from "./commerce";
+import { cityDefaultPin } from "./eta";
 import { dishAllowed } from "./guardrails";
 import type { UserProfile } from "./types";
 
@@ -19,15 +20,6 @@ export type SuggestionSet = {
   hour_ist: number;
   weather: { label: string; temperature_c: number | null } | null;
   dishes: Suggestion[];
-};
-
-const CITY_PINS: Record<string, { lat: number; lng: number }> = {
-  Bengaluru: { lat: 12.96801, lng: 77.5871 },
-  Mumbai: { lat: 19.05897, lng: 72.87822 },
-  Delhi: { lat: 28.62248, lng: 77.21457 },
-  Hyderabad: { lat: 17.38923, lng: 78.48036 },
-  Chennai: { lat: 13.06893, lng: 80.27467 },
-  Pune: { lat: 18.51159, lng: 73.87447 },
 };
 
 const SLOT_WORDS: Record<MealSlot, RegExp> = {
@@ -60,7 +52,7 @@ export function isSuggestionRequest(text: string): boolean {
 }
 
 async function readWeather(city: string | null): Promise<SuggestionSet["weather"]> {
-  const pin = city ? CITY_PINS[city] : null;
+  const pin = cityDefaultPin(city);
   if (!pin) return null;
   try {
     const url = new URL("https://api.open-meteo.com/v1/forecast");

@@ -7,23 +7,32 @@ import {
   normalizeDishes,
   normalizeRestaurants,
 } from "@/components/genie/api";
-import { CUISINES, type CartState, type Dish, type OrderState, type Restaurant, type UserProfile } from "@/components/genie/types";
+import type { CartState, Dish, OrderState, Restaurant, UserProfile } from "@/components/genie/types";
 
-const SAFFRON = "#E36A2C";
-const TERRACOTTA = "#C4512A";
-const BROWN = "#3A2418";
-const CREAM = "#F6EFE4";
-const MUTED_SAFFRON = "#E08A3C";
-const CREAM_CARD = "#FFF8EE";
-const FONT = 'var(--font-plus-jakarta), "Plus Jakarta Sans", sans-serif';
-const DISH_TARGET = 6;
-const HOME_CATEGORIES = CUISINES.filter((item) => item !== "Seafood");
+const PAGE = "#F4EFE6";
+const CARD = "#FFF9F2";
+const TEXT = "#241C17";
+const ACCENT = "#D4683A";
+const MUTED = "#6B5348";
+const LINE = "rgb(36 28 23 / 10%)";
+const DISPLAY = 'var(--font-fraunces, "Fraunces"), Fraunces, Georgia, serif';
+const BODY = 'var(--font-outfit, "Outfit"), Outfit, "Segoe UI", sans-serif';
+const FONT_HREF =
+  "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600;700&display=swap";
+const NEARBY_COUNT = 6;
+const SEARCH_COUNT = 12;
+const PLATE_TONES = ["#E8C4A8", "#D9B48A", "#C9A07A", "#E2B089", "#CFA888", "#D7A57A"] as const;
 
 type HomeDish = {
   dish: Dish;
   restaurant: Restaurant;
   etaMinutes: number | null;
-  photo: string;
+};
+
+const tap: CSSProperties = {
+  minHeight: 44,
+  minWidth: 44,
+  touchAction: "manipulation",
 };
 
 function greetingForHour(hour: number) {
@@ -37,15 +46,6 @@ function dietLabel(vegType?: string) {
   if (vegType === "egg") return "Egg";
   if (vegType === "nonveg") return "Non-veg";
   return "Diet n/a";
-}
-
-function photoForDish(name: string, cuisine?: string) {
-  const haystack = `${name} ${cuisine ?? ""}`.toLowerCase();
-  if (/(dosa|idli|vada|uttapam|upma|pongal|sambar)/.test(haystack)) return "/food/dosa.jpg";
-  if (/(biryani|pulao|rice)/.test(haystack)) return "/food/biryani.jpg";
-  if (/(curry|masala|paneer|chicken|korma|tikka|dal|gravy)/.test(haystack)) return "/food/curry.jpg";
-  if (/(chaat|pani|bhel|pav|street)/.test(haystack)) return "/food/street.jpg";
-  return "/food/table.jpg";
 }
 
 function dishFitsProfile(dish: Dish, diet?: string, allergens?: string[]) {
@@ -72,208 +72,106 @@ function serverGreeting() {
   return "Good evening";
 }
 
-function cartTotal(cart: CartState): number | null {
-  if (typeof cart.total === "number") return cart.total;
-  if (cart.items.length === 0) return 0;
-  if (cart.items.every((item) => typeof item.price === "number")) {
-    return cart.items.reduce((sum, item) => sum + (item.price ?? 0) * item.quantity, 0);
-  }
-  return null;
+function baseDishName(name: string) {
+  return name.replace(/\s*\((Combo|Large|Regular|Special)\)\s*$/i, "").trim();
+}
+
+function plateTone(name: string) {
+  let hash = 0;
+  for (let i = 0; i < name.length; i += 1) hash = (hash * 31 + name.charCodeAt(i)) >>> 0;
+  return PLATE_TONES[hash % PLATE_TONES.length];
 }
 
 function dishMatchesQuery(item: HomeDish, query: string) {
   const needle = query.trim().toLowerCase();
   if (!needle) return true;
-  const haystack = `${item.dish.name} ${item.restaurant.name} ${item.restaurant.cuisine ?? ""} ${item.dish.veg_type ?? ""}`.toLowerCase();
+  const haystack =
+    `${item.dish.name} ${item.restaurant.name} ${item.restaurant.cuisine ?? ""} ${item.dish.veg_type ?? ""}`.toLowerCase();
   return haystack.includes(needle);
 }
 
-function FoodPhoto({
-  src,
-  alt,
-  className,
-}: {
-  src: string;
-  alt: string;
-  className?: string;
-}) {
-  const [current, setCurrent] = useState(src);
-  const [failed, setFailed] = useState(false);
+function pickNearby(candidates: HomeDish[], limit: number, fillRepeats: boolean) {
+  const picked: HomeDish[] = [];
+  const seenDish = new Set<string>();
+  const seenBase = new Set<string>();
+  const seenRestaurant = new Set<string>();
+  const seenPlate = new Set<string>();
 
-  if (failed) {
-    return (
-      <div
-        className={className}
-        aria-hidden="true"
-        style={{
-          background: `linear-gradient(160deg, ${MUTED_SAFFRON}, ${TERRACOTTA})`,
-        }}
-      />
-    );
-  }
-
-  return (
-    <img
-      src={current}
-      alt={alt}
-      className={className}
-      onError={() => {
-        if (current !== "/food/table.jpg") setCurrent("/food/table.jpg");
-        else setFailed(true);
-      }}
-      style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }}
-    />
-  );
-}
-
-function CategoryIcon({ cuisine }: { cuisine: string }) {
-  const common = {
-    width: 22,
-    height: 22,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.8,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    "aria-hidden": true,
+  const take = (item: HomeDish, uniqueRestaurant: boolean, uniqueBase: boolean) => {
+    if (picked.length >= limit) return;
+    if (seenDish.has(item.dish.id)) return;
+    const plateKey = `${item.restaurant.id}|${item.dish.name.toLowerCase()}`;
+    if (seenPlate.has(plateKey)) return;
+    if (uniqueRestaurant && seenRestaurant.has(item.restaurant.id)) return;
+    const base = baseDishName(item.dish.name).toLowerCase();
+    if (uniqueBase && seenBase.has(base)) return;
+    seenDish.add(item.dish.id);
+    seenPlate.add(plateKey);
+    seenBase.add(base);
+    seenRestaurant.add(item.restaurant.id);
+    picked.push(item);
   };
-  if (cuisine === "South Indian") {
-    return (
-      <svg {...common}>
-        <ellipse cx="12" cy="14" rx="8" ry="4" />
-        <path d="M6 14c1.5-5 10.5-5 12 0" />
-      </svg>
-    );
+
+  for (const item of candidates) take(item, true, true);
+  for (const item of candidates) take(item, true, false);
+  if (fillRepeats) {
+    for (const item of candidates) take(item, false, true);
+    for (const item of candidates) take(item, false, false);
   }
-  if (cuisine === "North Indian") {
-    return (
-      <svg {...common}>
-        <path d="M5 16c2-6 12-6 14 0" />
-        <path d="M8 16v2h8v-2" />
-        <circle cx="12" cy="8" r="2" />
-      </svg>
-    );
-  }
-  if (cuisine === "Chinese") {
-    return (
-      <svg {...common}>
-        <path d="M4 14h16" />
-        <path d="M7 14c0-4 10-4 10 0" />
-        <path d="M9 8h6" />
-      </svg>
-    );
-  }
-  if (cuisine === "Biryani") {
-    return (
-      <svg {...common}>
-        <path d="M5 11h14l-1.5 8h-11z" />
-        <path d="M8 11c0-3 8-3 8 0" />
-      </svg>
-    );
-  }
-  if (cuisine === "Street Food") {
-    return (
-      <svg {...common}>
-        <path d="M5 18h14" />
-        <path d="M7 18V9l5-4 5 4v9" />
-      </svg>
-    );
-  }
-  if (cuisine === "Desserts") {
-    return (
-      <svg {...common}>
-        <path d="M8 11h8l-1 8H9z" />
-        <path d="M9 11c0-3 6-3 6 0" />
-        <circle cx="12" cy="7" r="1.4" />
-      </svg>
-    );
-  }
-  if (cuisine === "Healthy") {
-    return (
-      <svg {...common}>
-        <path d="M12 20c6-4 7-10 4-14-4 2-6 2-8 0-3 4-2 10 4 14z" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...common}>
-      <path d="M4 13c3-1 5 2 8 2s5-3 8-2" />
-      <path d="M6 16c2.5 3 9.5 3 12 0" />
-    </svg>
-  );
+  return picked;
 }
 
-async function loadHomeDishes(user: UserProfile): Promise<HomeDish[]> {
+async function loadCityDishes(user: UserProfile, query: string): Promise<HomeDish[]> {
   const city = user.city?.trim();
   if (!city) return [];
 
-  const params = new URLSearchParams({ city, orderable: "true" });
+  const params = new URLSearchParams({ city });
   const restaurants = normalizeRestaurants(await api(`/api/restaurants?${params.toString()}`));
   const open = restaurants.filter((restaurant) => restaurant.is_open !== false);
-  const pool = open.length > 0 ? open : restaurants;
+  const searching = query.trim().length > 0;
+  const pool = searching ? open : open.slice(0, 8);
 
-  const picked: HomeDish[] = [];
-  const seen = new Set<string>();
-  const menus = new Map<string, Dish[]>();
-  const menuBudget = pool.slice(0, 10);
-
-  await Promise.all(
-    menuBudget.map(async (restaurant) => {
+  const menus = await Promise.all(
+    pool.map(async (restaurant) => {
       try {
         const dishes = normalizeDishes(
           await api(`/api/restaurants/${encodeURIComponent(restaurant.id)}/menu`),
         );
-        menus.set(restaurant.id, dishes);
+        return { restaurant, dishes };
       } catch {
-        menus.set(restaurant.id, []);
+        return { restaurant, dishes: [] as Dish[] };
       }
     }),
   );
 
-  for (const restaurant of menuBudget) {
-    if (picked.length >= DISH_TARGET) break;
-    const dishes = menus.get(restaurant.id) ?? [];
-    const match = dishes.find(
-      (dish) => !seen.has(dish.id) && dishFitsProfile(dish, user.diet, user.allergens),
-    );
-    if (!match) continue;
-    seen.add(match.id);
-    picked.push({
-      dish: match,
-      restaurant,
-      etaMinutes: restaurantEta(restaurant),
-      photo: photoForDish(match.name, restaurant.cuisine),
-    });
-  }
-
-  if (picked.length < DISH_TARGET) {
-    for (const restaurant of menuBudget) {
-      if (picked.length >= DISH_TARGET) break;
-      const dishes = menus.get(restaurant.id) ?? [];
-      for (const dish of dishes) {
-        if (picked.length >= DISH_TARGET) break;
-        if (seen.has(dish.id)) continue;
-        if (!dishFitsProfile(dish, user.diet, user.allergens)) continue;
-        seen.add(dish.id);
-        picked.push({
-          dish,
-          restaurant,
-          etaMinutes: restaurantEta(restaurant),
-          photo: photoForDish(dish.name, restaurant.cuisine),
-        });
-      }
+  const candidates: HomeDish[] = [];
+  for (const { restaurant, dishes } of menus) {
+    for (const dish of dishes) {
+      if (!dishFitsProfile(dish, user.diet, user.allergens)) continue;
+      const item: HomeDish = {
+        dish,
+        restaurant,
+        etaMinutes: restaurantEta(restaurant),
+      };
+      if (!dishMatchesQuery(item, query)) continue;
+      candidates.push(item);
     }
   }
 
-  return picked;
+  return pickNearby(candidates, searching ? SEARCH_COUNT : NEARBY_COUNT, !searching);
 }
 
-const tap: CSSProperties = {
-  minHeight: 44,
-  minWidth: 44,
-  touchAction: "manipulation",
-};
+function PlatedDish({ name }: { name: string }) {
+  const tone = plateTone(name);
+  return (
+    <div className="tg-home-plate" aria-hidden="true" style={{ ["--plate-tone" as string]: tone }}>
+      <span className="tg-home-plate-rim" />
+      <span className="tg-home-plate-well">
+        <span className="tg-home-plate-name">{name}</span>
+      </span>
+    </div>
+  );
+}
 
 export function HomeScreen({
   user,
@@ -293,8 +191,8 @@ export function HomeScreen({
   onTrack: () => void;
 }) {
   const greeting = useSyncExternalStore(subscribeToClock, localGreeting, serverGreeting);
-  const [heroFailed, setHeroFailed] = useState(false);
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
   const [result, setResult] = useState<{
     key: string;
@@ -303,24 +201,34 @@ export function HomeScreen({
   } | null>(null);
 
   const cartCount = cart.items.reduce((sum, item) => sum + item.quantity, 0);
-  const total = cartTotal(cart);
-  const cityLabel = user.city?.trim() || "Saved city";
+  const city = user.city?.trim() ?? "";
+  const cityLabel = city || "No city saved";
+  const firstName = user.name?.trim().split(/\s+/)[0] ?? "";
   const allergenKey = (user.allergens ?? []).join(",");
-  const requestKey = `${user.city ?? ""}|${user.diet ?? ""}|${allergenKey}|${reloadKey}`;
-  const loading = !result || result.key !== requestKey;
-  const dishes = useMemo(
-    () => (result?.key === requestKey ? result.dishes : []),
-    [result, requestKey],
-  );
-  const error = result?.key === requestKey ? result.error : null;
-  const visibleDishes = useMemo(
-    () => dishes.filter((item) => dishMatchesQuery(item, query)),
-    [dishes, query],
-  );
+  const requestKey = `${city}|${user.diet ?? ""}|${allergenKey}|${debouncedQuery}|${reloadKey}`;
+  const loading = Boolean(city) && (!result || result.key !== requestKey);
+  const dishes = !city ? [] : result?.key === requestKey ? result.dishes : [];
+  const error = !city ? null : result?.key === requestKey ? result.error : null;
 
   useEffect(() => {
+    const handle = window.setTimeout(() => setDebouncedQuery(query.trim()), 220);
+    return () => window.clearTimeout(handle);
+  }, [query]);
+
+  useEffect(() => {
+    const id = "tg-home-fonts";
+    if (document.getElementById(id)) return;
+    const link = document.createElement("link");
+    link.id = id;
+    link.rel = "stylesheet";
+    link.href = FONT_HREF;
+    document.head.appendChild(link);
+  }, []);
+
+  useEffect(() => {
+    if (!city) return;
     let cancelled = false;
-    void loadHomeDishes(user)
+    void loadCityDishes(user, debouncedQuery)
       .then((next) => {
         if (cancelled) return;
         setResult({ key: requestKey, dishes: next, error: null });
@@ -336,245 +244,198 @@ export function HomeScreen({
     return () => {
       cancelled = true;
     };
-    // Reload when city, diet, allergens, or retry changes. The user object is read inside.
+    // Reload when city, diet, allergens, search, or retry changes. The user object is read inside.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestKey]);
 
-  const emptyMessage = useMemo(() => {
-    if (!user.city?.trim()) return "Save a city in your profile to see kitchens for this table.";
-    return `No orderable dishes came back for ${user.city}. Open the menu to try another kitchen.`;
-  }, [user.city]);
+  const emptyCopy = useMemo(() => {
+    if (!city) return "Save a city to see nearby dishes.";
+    if (debouncedQuery) return `No dishes in ${city} match “${debouncedQuery}”.`;
+    return `No open kitchens in ${city} right now.`;
+  }, [city, debouncedQuery]);
 
   return (
     <section
       className="tg-home"
       style={{
         display: "grid",
-        gap: 16,
-        color: BROWN,
-        fontFamily: FONT,
-        background: CREAM,
+        gap: 22,
+        color: TEXT,
+        fontFamily: BODY,
+        background: PAGE,
         borderRadius: 28,
-        padding: 14,
-        boxShadow: "0 18px 40px rgb(58 36 24 / 14%)",
+        padding: 16,
       }}
     >
       <style>{`
-        .tg-home, .tg-home * { font-family: ${FONT}; box-sizing: border-box; }
-        .tg-home button, .tg-home input { font-family: inherit; }
+        .tg-home, .tg-home * { box-sizing: border-box; }
+        .tg-home { font-family: ${BODY}; color: ${TEXT}; }
+        .tg-home button, .tg-home input { font-family: ${BODY}; }
+        .tg-home-display { font-family: ${DISPLAY}; }
+        .tg-home-top {
+          display: grid; gap: 14px;
+        }
+        .tg-home-kicker {
+          margin: 0; font-size: 13px; font-weight: 600; letter-spacing: 0.08em;
+          text-transform: uppercase; color: ${ACCENT};
+        }
+        .tg-home-place {
+          margin: 0; font-size: 15px; font-weight: 600; color: ${TEXT};
+        }
+        .tg-home-hello {
+          margin: 0; font-size: clamp(2rem, 6vw, 3.1rem); line-height: 1.05;
+          letter-spacing: -0.03em; font-weight: 560; color: ${TEXT};
+        }
+        .tg-home-ask {
+          min-height: 48px; min-width: 44px; border: 0; border-radius: 999px;
+          padding: 0 22px; background: ${ACCENT}; color: ${TEXT}; font-size: 16px;
+          font-weight: 650; cursor: pointer; justify-self: start;
+        }
         .tg-home-search {
-          display: grid; grid-template-columns: minmax(0, 1fr) 48px; gap: 8px; align-items: center;
+          display: flex; align-items: center; gap: 10px; min-height: 48px;
+          background: ${CARD}; border: 1px solid ${LINE}; border-radius: 16px; padding: 0 14px;
         }
-        .tg-home-search-field {
-          display: flex; align-items: center; gap: 8px; min-height: 48px;
-          background: ${CREAM_CARD}; border: 1px solid rgb(58 36 24 / 10%);
-          border-radius: 999px; padding: 0 14px;
-        }
-        .tg-home-search-field input {
+        .tg-home-search input {
           flex: 1; min-width: 0; border: 0; outline: none; background: transparent;
-          color: ${BROWN}; font-size: 15px; min-height: 44px;
+          color: ${TEXT}; font-size: 16px; min-height: 44px;
         }
-        .tg-home-hero {
-          position: relative; overflow: hidden; border-radius: 24px; min-height: 210px;
-          background: ${BROWN};
+        .tg-home-nav {
+          display: flex; flex-wrap: wrap; gap: 8px;
         }
-        .tg-home-hero img, .tg-home-photo { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .tg-home-cats {
-          display: flex; gap: 10px; overflow-x: auto; padding-bottom: 2px;
-        }
-        .tg-home-cat {
-          flex: 0 0 auto; display: grid; justify-items: center; gap: 6px;
-          background: transparent; border: 0; cursor: pointer; color: ${BROWN}; padding: 0;
-        }
-        .tg-home-cat-icon {
-          width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
-          background: ${CREAM_CARD}; border: 1px solid rgb(227 106 44 / 18%); color: ${TERRACOTTA};
-        }
-        .tg-home-picks { display: grid; gap: 12px; }
-        .tg-home-card {
-          background: ${CREAM_CARD}; border: 1px solid rgb(227 106 44 / 16%); border-radius: 20px;
-        }
-        .tg-home-photo-wrap {
-          position: relative; height: 118px; overflow: hidden; border-radius: 16px 16px 0 0; background: ${CREAM};
-        }
-        .tg-home-add {
-          width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
-          background: ${SAFFRON}; color: ${CREAM}; font-size: 22px; font-weight: 700; line-height: 1;
-        }
-        .tg-home-btn {
+        .tg-home-nav button {
           min-height: 44px; min-width: 44px; border-radius: 999px; padding: 0 16px;
-          font-weight: 700; cursor: pointer; border: 1px solid transparent;
+          border: 1px solid ${LINE}; background: ${CARD}; color: ${TEXT};
+          font-weight: 650; cursor: pointer;
         }
-        @media (max-width: 767px) {
-          .tg-home-picks {
-            display: flex; overflow-x: auto; gap: 12px; padding-bottom: 4px;
-          }
-          .tg-home-picks > article { flex: 0 0 168px; }
+        .tg-home-grid {
+          display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr);
         }
-        @media (min-width: 768px) {
-          .tg-home { padding: 18px; }
-          .tg-home-hero { min-height: 248px; }
-          .tg-home-picks { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-          .tg-home-cats { justify-content: space-between; }
+        .tg-home-card {
+          background: ${CARD}; border: 1px solid ${LINE}; border-radius: 22px;
+          overflow: hidden; display: grid;
+        }
+        .tg-home-card-hit {
+          width: 100%; padding: 14px 14px 8px; border: 0; background: transparent;
+          color: inherit; text-align: left; cursor: pointer; display: grid; gap: 12px;
+        }
+        .tg-home-plate {
+          position: relative; width: 100%; aspect-ratio: 1.35 / 1; border-radius: 18px;
+          display: grid; place-items: center;
+          background:
+            radial-gradient(circle at 50% 42%, #fffaf3 0 42%, transparent 43%),
+            linear-gradient(180deg, #efe4d4, #e4d3bf);
+        }
+        .tg-home-plate-rim {
+          position: absolute; inset: 10%; border-radius: 50%;
+          background: radial-gradient(circle at 50% 40%, #fffdf8, var(--plate-tone) 72%, #b9845c);
+          box-shadow: inset 0 0 0 7px rgb(255 249 242 / 70%), 0 10px 18px rgb(36 28 23 / 12%);
+        }
+        .tg-home-plate-well {
+          position: relative; z-index: 1; width: 62%; aspect-ratio: 1; border-radius: 50%;
+          display: grid; place-items: center; padding: 10px;
+          background: radial-gradient(circle at 50% 38%, #fff9f2, #f3e4d2);
+        }
+        .tg-home-plate-name {
+          font-family: ${DISPLAY}; font-size: clamp(0.92rem, 2.4vw, 1.15rem);
+          line-height: 1.15; text-align: center; letter-spacing: -0.02em; color: ${TEXT};
+          display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
+        }
+        .tg-home-dish {
+          margin: 0; font-size: 1.15rem; line-height: 1.2; letter-spacing: -0.02em; font-weight: 560;
+        }
+        .tg-home-meta { margin: 4px 0 0; font-size: 14px; color: ${MUTED}; line-height: 1.35; }
+        .tg-home-price {
+          margin: 0; padding: 0 14px 14px; font-size: 16px; font-weight: 700; color: ${TEXT};
+        }
+        .tg-home-skel {
+          min-height: 220px; border-radius: 22px; background: ${CARD}; border: 1px solid ${LINE};
+        }
+        .tg-home-state {
+          background: ${CARD}; border: 1px solid ${LINE}; border-radius: 18px; padding: 16px;
+          display: grid; gap: 12px;
+        }
+        .tg-home-state p { margin: 0; }
+        .tg-home-retry {
+          min-height: 44px; min-width: 44px; border: 0; border-radius: 999px; padding: 0 16px;
+          background: ${ACCENT}; color: ${CARD}; font-weight: 650; cursor: pointer; justify-self: start;
+        }
+        .tg-home :focus-visible { outline: 2px solid ${ACCENT}; outline-offset: 2px; }
+        @media (min-width: 640px) {
+          .tg-home { padding: 22px; }
+          .tg-home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (min-width: 960px) {
+          .tg-home-top { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
+          .tg-home-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
         }
         @media (prefers-reduced-motion: reduce) {
           .tg-home, .tg-home * { animation: none !important; transition: none !important; }
         }
       `}</style>
 
-      <div className="tg-home-search">
-        <label className="tg-home-search-field">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <circle cx="11" cy="11" r="6.5" stroke={TERRACOTTA} strokeWidth="1.8" />
-            <path d="M16 16.5 20 20.5" stroke={TERRACOTTA} strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search dishes, kitchens…"
-            aria-label="Search dishes already on this table"
-          />
-        </label>
-        <button
-          type="button"
-          className="tg-home-btn"
-          onClick={onOpenMenu}
-          aria-label="Open the full menu"
-          style={{
-            ...tap,
-            width: 48,
-            padding: 0,
-            background: CREAM_CARD,
-            color: BROWN,
-            borderColor: "rgb(58 36 24 / 12%)",
-          }}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M5 8h14M8 12h11M6 16h12" stroke={BROWN} strokeWidth="1.8" strokeLinecap="round" />
-          </svg>
-        </button>
-      </div>
-
-      <div className="tg-home-hero">
-        {!heroFailed ? (
-          <img
-            src="/food/table.jpg"
-            alt=""
-            onError={() => setHeroFailed(true)}
-            style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }}
-          />
-        ) : (
-          <div
-            aria-hidden="true"
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: `linear-gradient(135deg, ${MUTED_SAFFRON}, ${TERRACOTTA} 55%, ${BROWN})`,
-            }}
-          />
-        )}
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            background: "linear-gradient(90deg, rgb(58 36 24 / 78%) 0%, rgb(58 36 24 / 42%) 58%, rgb(58 36 24 / 18%) 100%)",
-          }}
-        />
-        <div style={{ position: "relative", zIndex: 1, padding: "22px 18px", color: CREAM, maxWidth: 280 }}>
-          <p
-            style={{
-              margin: 0,
-              letterSpacing: "0.14em",
-              textTransform: "uppercase",
-              fontSize: 12,
-              fontWeight: 600,
-              color: MUTED_SAFFRON,
-            }}
-          >
-            Twiggy Genie
-          </p>
-          <h1
-            style={{
-              margin: "8px 0 8px",
-              fontSize: "clamp(1.7rem, 4vw, 2.3rem)",
-              lineHeight: 1.08,
-              fontWeight: 700,
-              letterSpacing: "-0.03em",
-              color: CREAM,
-            }}
-          >
+      <header className="tg-home-top">
+        <div style={{ display: "grid", gap: 8 }}>
+          <p className="tg-home-kicker">Twiggy Genie</p>
+          <p className="tg-home-place">{cityLabel}</p>
+          <h1 className="tg-home-hello tg-home-display">
             {greeting}
-            {user.name ? `, ${user.name}` : ""}
+            {firstName ? `, ${firstName}` : ""}
           </h1>
-          <p style={{ margin: "0 0 14px", fontSize: 15, lineHeight: 1.4, color: CREAM }}>
-            {cityLabel}. What should I bring to the table?
-          </p>
-          <button
-            type="button"
-            className="tg-home-btn"
-            onClick={onOpenGenie}
-            style={{ ...tap, background: SAFFRON, color: CREAM }}
-          >
-            Ask Genie
-          </button>
         </div>
-      </div>
+        <button type="button" className="tg-home-ask" onClick={onOpenGenie} style={{ ...tap, minHeight: 48 }}>
+          Ask Genie
+        </button>
+      </header>
 
-      <div className="tg-home-cats" aria-label="Kitchen categories">
-        {HOME_CATEGORIES.map((cuisine) => (
-          <button
-            key={cuisine}
-            type="button"
-            className="tg-home-cat"
-            onClick={onOpenMenu}
-            style={tap}
-          >
-            <span className="tg-home-cat-icon">
-              <CategoryIcon cuisine={cuisine} />
-            </span>
-            <span style={{ fontSize: 12, fontWeight: 600, maxWidth: 72, textAlign: "center", lineHeight: 1.2 }}>
-              {cuisine}
-            </span>
+      <label className="tg-home-search">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.5" stroke={ACCENT} strokeWidth="1.8" />
+          <path d="M16 16.5 20 20.5" stroke={ACCENT} strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={city ? `Search ${city}` : "Search dishes"}
+          aria-label={city ? `Search dishes in ${city}` : "Search dishes"}
+          disabled={!city}
+        />
+      </label>
+
+      <div className="tg-home-nav" aria-label="Home shortcuts">
+        <button type="button" onClick={onOpenMenu} style={tap}>
+          Menu
+        </button>
+        <button type="button" onClick={onOpenCart} style={tap}>
+          {cartCount > 0 ? `Cart · ${cartCount}` : "Cart"}
+        </button>
+        {order ? (
+          <button type="button" onClick={onTrack} style={tap}>
+            Track order
           </button>
-        ))}
+        ) : null}
       </div>
 
       <div>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
-          <h2 style={{ margin: 0, fontSize: 22, letterSpacing: "-0.03em" }}>Plates nearby</h2>
-          <button
-            type="button"
-            onClick={onOpenMenu}
-            style={{
-              ...tap,
-              background: "transparent",
-              border: 0,
-              color: TERRACOTTA,
-              fontWeight: 700,
-              cursor: "pointer",
-              padding: "0 4px",
-            }}
-          >
-            View all
-          </button>
-        </div>
+        <h2 className="tg-home-display" style={{ margin: "0 0 12px", fontSize: 22, letterSpacing: "-0.02em" }}>
+          {debouncedQuery ? `In ${cityLabel}` : "Nearby"}
+        </h2>
 
         {loading ? (
-          <p role="status" style={{ margin: "14px 0 0" }}>
-            Looking through open kitchens in {cityLabel}…
-          </p>
+          <div className="tg-home-grid" role="status" aria-live="polite" aria-label="Loading nearby dishes">
+            {Array.from({ length: 6 }, (_, index) => (
+              <div key={index} className="tg-home-skel" />
+            ))}
+          </div>
         ) : null}
 
         {error ? (
-          <div role="alert" className="tg-home-card" style={{ marginTop: 12, padding: 14, display: "grid", gap: 10 }}>
-            <p style={{ margin: 0 }}>
-              The catalogue could not be loaded. {error} You can still open the menu or ask Genie.
-            </p>
+          <div role="alert" className="tg-home-state">
+            <p>Could not load dishes.</p>
             <button
               type="button"
-              className="tg-home-btn"
+              className="tg-home-retry"
               onClick={() => setReloadKey((value) => value + 1)}
-              style={{ ...tap, background: SAFFRON, color: CREAM, justifySelf: "start" }}
+              style={tap}
             >
               Retry
             </button>
@@ -582,158 +443,70 @@ export function HomeScreen({
         ) : null}
 
         {!loading && !error && dishes.length === 0 ? (
-          <div role="status" className="tg-home-card" style={{ marginTop: 12, padding: 14, display: "grid", gap: 10 }}>
-            <p style={{ margin: 0 }}>{emptyMessage}</p>
+          <div role="status" className="tg-home-state">
+            <p>{emptyCopy}</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {city ? (
+                <button
+                  type="button"
+                  className="tg-home-retry"
+                  onClick={() => setReloadKey((value) => value + 1)}
+                  style={tap}
+                >
+                  Retry
+                </button>
+              ) : null}
               <button
                 type="button"
-                className="tg-home-btn"
-                onClick={() => setReloadKey((value) => value + 1)}
-                style={{ ...tap, background: SAFFRON, color: CREAM }}
-              >
-                Retry
-              </button>
-              <button
-                type="button"
-                className="tg-home-btn"
                 onClick={onOpenMenu}
                 style={{
                   ...tap,
-                  background: "transparent",
-                  color: TERRACOTTA,
-                  borderColor: "rgb(196 81 42 / 35%)",
+                  minHeight: 44,
+                  borderRadius: 999,
+                  padding: "0 16px",
+                  border: `1px solid ${LINE}`,
+                  background: CARD,
+                  color: TEXT,
+                  fontWeight: 650,
+                  cursor: "pointer",
                 }}
               >
-                Open menu
+                Menu
               </button>
             </div>
           </div>
         ) : null}
 
-        {!loading && !error && dishes.length > 0 && visibleDishes.length === 0 ? (
-          <div role="status" className="tg-home-card" style={{ marginTop: 12, padding: 14, display: "grid", gap: 10 }}>
-            <p style={{ margin: 0 }}>
-              No plates on this table match “{query.trim()}”. Open the menu to search every kitchen.
-            </p>
-            <button
-              type="button"
-              className="tg-home-btn"
-              onClick={onOpenMenu}
-              style={{ ...tap, background: SAFFRON, color: CREAM, justifySelf: "start" }}
-            >
-              Search the menu
-            </button>
-          </div>
-        ) : null}
-
-        {!loading && visibleDishes.length > 0 ? (
-          <div className="tg-home-picks" style={{ marginTop: 12 }}>
-            {visibleDishes.map((item) => (
-              <article key={item.dish.id} className="tg-home-card" style={{ overflow: "hidden" }}>
+        {!loading && !error && dishes.length > 0 ? (
+          <div className="tg-home-grid">
+            {dishes.map((item) => (
+              <article key={item.dish.id} className="tg-home-card">
                 <button
                   type="button"
+                  className="tg-home-card-hit"
                   onClick={onOpenMenu}
-                  style={{
-                    ...tap,
-                    width: "100%",
-                    padding: 0,
-                    border: 0,
-                    background: "transparent",
-                    color: "inherit",
-                    textAlign: "left",
-                    cursor: "pointer",
-                  }}
+                  style={tap}
+                  aria-label={`${item.dish.name} from ${item.restaurant.name}`}
                 >
-                  <div className="tg-home-photo-wrap">
-                    <FoodPhoto key={item.photo} src={item.photo} alt="" className="tg-home-photo" />
-                  </div>
-                  <div style={{ padding: "10px 12px 4px" }}>
-                    <p style={{ margin: 0, fontSize: 16, fontWeight: 700, letterSpacing: "-0.03em" }}>
-                      {item.dish.name}
-                    </p>
-                    <p style={{ margin: "4px 0 0", fontSize: 13, color: "#6A4634", lineHeight: 1.35 }}>
-                      {item.restaurant.name}
-                    </p>
-                    <p style={{ margin: "6px 0 0", fontSize: 13, color: "#6A4634" }}>
+                  <PlatedDish name={item.dish.name} />
+                  <div>
+                    <p className="tg-home-dish tg-home-display">{item.dish.name}</p>
+                    <p className="tg-home-meta">{item.restaurant.name}</p>
+                    <p className="tg-home-meta">
                       {dietLabel(item.dish.veg_type)}
                       {" · "}
-                      {typeof item.etaMinutes === "number" ? `ETA ${item.etaMinutes} min` : "ETA unavailable"}
+                      {typeof item.etaMinutes === "number" ? `${item.etaMinutes} min` : "ETA n/a"}
                     </p>
                   </div>
                 </button>
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    gap: 8,
-                    padding: "4px 12px 12px",
-                  }}
-                >
-                  <p style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>
-                    {typeof item.dish.price === "number" ? `₹${item.dish.price}` : "Price unavailable"}
-                  </p>
-                  <button
-                    type="button"
-                    className="tg-home-add"
-                    onClick={onOpenMenu}
-                    aria-label={`Open the menu to order ${item.dish.name}`}
-                    style={tap}
-                  >
-                    +
-                  </button>
-                </div>
+                <p className="tg-home-price">
+                  {typeof item.dish.price === "number" ? `₹${item.dish.price}` : "Price n/a"}
+                </p>
               </article>
             ))}
           </div>
         ) : null}
       </div>
-
-      {order ? (
-        <button
-          type="button"
-          className="tg-home-btn"
-          onClick={onTrack}
-          style={{
-            ...tap,
-            background: "transparent",
-            color: BROWN,
-            borderColor: "rgb(58 36 24 / 22%)",
-            justifySelf: "start",
-          }}
-        >
-          Track order
-        </button>
-      ) : null}
-
-      {cartCount > 0 ? (
-        <button
-          type="button"
-          onClick={onOpenCart}
-          style={{
-            ...tap,
-            width: "100%",
-            padding: "12px 16px",
-            textAlign: "left",
-            cursor: "pointer",
-            background: BROWN,
-            color: CREAM,
-            border: 0,
-            borderRadius: 18,
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: 12,
-          }}
-        >
-          <span style={{ fontWeight: 700 }}>
-            Cart · {cartCount} {cartCount === 1 ? "item" : "items"}
-          </span>
-          <span style={{ fontWeight: 700, color: MUTED_SAFFRON }}>
-            {typeof total === "number" ? `₹${total}` : "Total in cart"}
-          </span>
-        </button>
-      ) : null}
     </section>
   );
 }

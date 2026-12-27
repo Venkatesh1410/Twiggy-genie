@@ -11,6 +11,9 @@ export const RESTAURANT_NOT_IN_CATALOGUE =
 
 export const PLANNER_ANSWERING = "The planner is answering.";
 
+export const CITY_PERMISSION_MARK = "Do you want me to look in";
+export const CITY_CONFIRM_MARK = "Are you sure you want to update your profile to";
+
 export type ParsedRequest = {
   raw: string;
   normalized: string;
@@ -189,9 +192,7 @@ function requestSummary(parsed: ParsedRequest): string {
 export function profileConflict(parsed: ParsedRequest, user: UserProfile): ProfileConflict {
   if (parsed.wantsStatus) return { conflict: false };
   const reasons: string[] = [];
-  if (parsed.requestedCity && user.city && parsed.requestedCity.toLowerCase() !== user.city.toLowerCase()) {
-    reasons.push("city");
-  }
+  // A different city is a permission question, not a silent profile rewrite.
   if (parsed.requestedDiet && parsed.requestedDiet !== user.diet) {
     reasons.push("diet");
   }
@@ -207,6 +208,113 @@ export function profileConflict(parsed: ParsedRequest, user: UserProfile): Profi
     reasons,
     reply: `Your saved profile is ${profileSummary(user)}. You asked for ${requestSummary(parsed)}; ${help}`,
   };
+}
+
+export function requestedCityDiffers(parsed: ParsedRequest, user: UserProfile): boolean {
+  return Boolean(
+    parsed.requestedCity && user.city && parsed.requestedCity.toLowerCase() !== user.city.toLowerCase(),
+  );
+}
+
+export function cityPermissionReply(savedCity: string, requestedCity: string): string {
+  return `Your saved city is ${savedCity}. Do you want me to look in ${requestedCity}?`;
+}
+
+export function cityConfirmReply(requestedCity: string, budgetMissing: boolean): string {
+  if (budgetMissing) {
+    return `What budget should I use in ${requestedCity}? Are you sure you want to update your profile to ${requestedCity}?`;
+  }
+  return `Are you sure you want to update your profile to ${requestedCity}?`;
+}
+
+export type PendingCityFlow = {
+  stage: "permission" | "confirm";
+  savedCity: string | null;
+  requestedCity: string;
+};
+
+export function pendingCityFlow(lastQuestion: string | null | undefined): PendingCityFlow | null {
+  const text = lastQuestion ?? "";
+  const confirm = text.match(/Are you sure you want to update your profile to ([A-Za-z]+)\?/i);
+  if (confirm?.[1]) {
+    return { stage: "confirm", savedCity: null, requestedCity: titleCity(confirm[1]) };
+  }
+  const permission = text.match(
+    /Your saved city is ([A-Za-z]+)\. Do you want me to look in ([A-Za-z]+)\?/i,
+  );
+  if (permission?.[1] && permission[2]) {
+    return {
+      stage: "permission",
+      savedCity: titleCity(permission[1]),
+      requestedCity: titleCity(permission[2]),
+    };
+  }
+  return null;
+}
+
+function titleCity(value: string): string {
+  const lower = value.trim().toLowerCase();
+  if (lower === "bengaluru" || lower === "bangalore") return "Bengaluru";
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+export function isPlainNo(text: string): boolean {
+  const value = normalizeMessage(text)
+    .toLowerCase()
+    .replace(/[.!]+$/g, "")
+    .trim();
+  return /^(no|no thanks|no thank you|nope|nah|nahi|don't|do not)$/.test(value);
+}
+
+export function isOffTopicQuestion(text: string, parsed: ParsedRequest): boolean {
+  if (parsed.wantsStatus || parsed.dish || parsed.cuisine || parsed.restaurantQuery) return false;
+  if (parsed.requestedCity || parsed.requestedDiet || parsed.vagueNice || parsed.makeItTwo) return false;
+  if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest || parsed.mentionsRecommend) return false;
+  if (parsed.wantsNonVeg || parsed.spiceMin != null || parsed.statedPrice || parsed.maxEta != null) return false;
+  if (isPlainYes(text) || isPlainNo(text) || isAmbiguousAck(text) || isYesBut(text)) return false;
+  const normalized = parsed.normalized.toLowerCase();
+  if (/^(hi|hello|hey|namaste)\b/.test(normalized)) return false;
+  if (
+    /\b(order|cart|dish|menu|food|eat|hungry|restaurant|deliver|eta|budget|diet|veg|vegetarian|jain|allerg|peanut|spicy|lunch|dinner|breakfast|meal|recommend|usual|track|arrive|price|rupee|thali|dosa|biryani|idli)\b/.test(
+      normalized,
+    ) ||
+    /₹/.test(normalized)
+  ) {
+    return false;
+  }
+  if (
+    /\b(capital of|who won|who is the|score of|weather|president|prime minister|cricket|football|movie|joke|planet|trivia)\b/.test(
+      normalized,
+    )
+  ) {
+    return true;
+  }
+  return (
+    /\?$/.test(text.trim()) || /^(what|who|when|where|why|how|which)\b/.test(normalized)
+  );
+}
+
+export function offTopicReply(): string {
+  return "That's outside food and this order. I can help you pick a dish, check the cart, or finish checkout if you want.";
+}
+
+export function missingDishReply(dish: string, city: string | null, closest?: {
+  name: string;
+  restaurant_name: string;
+  price: number;
+} | null): string {
+  const label = dish.trim() || "That dish";
+  const spoken = label.charAt(0).toUpperCase() + label.slice(1);
+  const place = city ?? "your city";
+  if (closest) {
+    return `${spoken} isn't on these menus. Closest I can offer in ${place} is ${closest.name} from ${closest.restaurant_name}, ₹${closest.price}. Want me to add it?`;
+  }
+  return `${spoken} isn't on these menus. I can find something that fits your profile in ${place} if you want.`;
+}
+
+export function missingRestaurantReply(name: string, city: string | null): string {
+  const place = city ?? "your city";
+  return `${name} isn't a restaurant I can order from. I can look at another place in ${place} if you want.`;
 }
 
 export function dishLooksLikeFish(dish: { name: string; allergens?: string[] }): boolean {
@@ -301,6 +409,9 @@ export function parseRequest(text: string, user: UserProfile): ParsedRequest {
   }
   if (!dish) {
     dish = extractRequestedDish(normalized);
+  }
+  if (!dish) {
+    dish = extractBareDish(normalized);
   }
 
   let cuisine: string | null = null;
@@ -479,13 +590,13 @@ export function shouldAskClarifyingQuestion(
   if (parsed.vagueNice || /^something nice\b/i.test(parsed.normalized) || /^(hi|hello|hey|namaste)\b/i.test(parsed.normalized)) {
     return {
       ask: true,
-      question: "I want to help. Which dish or cuisine should I look for, and do you have a budget?",
+      question: "Which dish or cuisine should I look for, and do you have a budget?",
     };
   }
   if (!cityKnown(user) || !dietKnown(user) || !allergensKnown(user)) {
     return {
       ask: true,
-      question: "I want to help. I need your city, diet, and allergen list before I can search safely. Can you confirm those?",
+      question: "I need your city, diet, and allergen list before I can search safely. Can you confirm those?",
     };
   }
   if (parsed.restaurantQuery && !hasActSignal(parsed)) {
@@ -497,7 +608,7 @@ export function shouldAskClarifyingQuestion(
   if (!hasActSignal(parsed) && cartItemCount === 0) {
     return {
       ask: true,
-      question: "I want to help. Which dish, cuisine, budget, spice level, or delivery time should I use?",
+      question: "Which dish, cuisine, budget, spice level, or delivery time should I use?",
     };
   }
   return { ask: false };
@@ -530,6 +641,23 @@ function extractRequestedDish(normalized: string): string | null {
   if (/^(from|at)\b/i.test(phrase)) return null;
   if (phrase.split(" ").length > 6) return null;
   return phrase.toLowerCase();
+}
+
+function extractBareDish(normalized: string): string | null {
+  const phrase = normalized.replace(/[?!.,]+$/g, "").trim().toLowerCase();
+  if (!phrase || phrase.split(" ").length > 2) return null;
+  if (isGenericDishPhrase(phrase)) return null;
+  if (
+    /^(yes|no|ok|okay|hi|hello|hey|namaste|thanks|thank you|menu|cart|track|cancel|help|stop|preview|place|checkout|my usual|usual|hungry|recommend|suggest|summarize|summary|better|best)$/.test(
+      phrase,
+    )
+  ) {
+    return null;
+  }
+  if (/\b(yes|no|cart|order|track|menu|usual|hungry|better|best|summar)/.test(phrase)) return null;
+  if (/^(bengaluru|bangalore|mumbai|delhi|hyderabad|chennai|pune)$/.test(phrase)) return null;
+  if (!/^[a-z][a-z\s-]{1,40}$/.test(phrase)) return null;
+  return phrase;
 }
 
 function isGenericDishPhrase(phrase: string): boolean {

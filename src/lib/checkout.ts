@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { newId } from "./auth";
+import { liveProfile, newId } from "./auth";
 import { getCart, getRestaurant } from "./commerce";
 import { query, transaction } from "./db";
 import { AppError } from "./errors";
@@ -76,6 +76,7 @@ export async function previewOrder(
   user: UserProfile,
   input: { high_value_confirmed?: unknown } = {},
 ) {
+  user = await liveProfile(user);
   const cart = await getCart(user);
   const restaurant = await assertCartOrderable(user, cart);
   assertWithinBudget(user, cart.total);
@@ -147,6 +148,7 @@ export async function placeOrder(
   user: UserProfile,
   input: { confirmation_id?: unknown; high_value_confirmed?: unknown },
 ) {
+  user = await liveProfile(user);
   const confirmationId = String(input.confirmation_id ?? "").trim();
   if (!confirmationId) {
     throw new AppError(400, "confirmation_id is required.", "missing_confirmation");

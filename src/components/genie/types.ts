@@ -47,6 +47,8 @@ export type UserProfile = {
   city?: string;
   budget?: number;
   address?: string;
+  lat?: number;
+  lng?: number;
 };
 
 export type Restaurant = {

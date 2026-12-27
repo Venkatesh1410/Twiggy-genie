@@ -3,12 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import {
   api,
   deleteCartItem,
   formatApiError,
@@ -29,6 +23,7 @@ import { OrderPlaced } from "@/components/genie/order-placed";
 import { PreviewCard } from "@/components/genie/preview-card";
 import { ProfilePanel } from "@/components/genie/profile-panel";
 import { TrackingPanel } from "@/components/genie/tracking-panel";
+import { LocationControl } from "@/components/location-control";
 import type {
   CartItem,
   CartState,
@@ -37,7 +32,6 @@ import type {
   PreviewState,
   UserProfile,
 } from "@/components/genie/types";
-import { RestaurantStage } from "@/components/restaurant/stage";
 import { moodFromProfile } from "@/components/restaurant/themes";
 
 type AppScreen =
@@ -52,7 +46,6 @@ type AppScreen =
 
 export function TwiggyApp() {
   const [screen, setScreen] = useState<AppScreen>("home");
-  const [reducedMotion, setReducedMotion] = useState(false);
   const [user, setUser] = useState<UserProfile | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [mood, setMood] = useState<Mood>("default");
@@ -66,9 +59,7 @@ export function TwiggyApp() {
   const [sessionOrderId, setSessionOrderId] = useState<string | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [chatBusy, setChatBusy] = useState(false);
   const [lastGenieReply, setLastGenieReply] = useState<string | null>(null);
-  const [cartOpen, setCartOpen] = useState(false);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [cartStale, setCartStale] = useState(false);
@@ -117,6 +108,9 @@ export function TwiggyApp() {
         current.city === next.city &&
         current.budget === next.budget &&
         current.name === next.name &&
+        current.address === next.address &&
+        current.lat === next.lat &&
+        current.lng === next.lng &&
         JSON.stringify(current.allergens ?? []) === JSON.stringify(next.allergens ?? [])
           ? current
           : next,
@@ -132,14 +126,6 @@ export function TwiggyApp() {
       setSessionReady(true);
       return false;
     }
-  }, []);
-
-  useEffect(() => {
-    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const sync = () => setReducedMotion(media.matches);
-    sync();
-    media.addEventListener("change", sync);
-    return () => media.removeEventListener("change", sync);
   }, []);
 
   useEffect(() => {
@@ -202,7 +188,6 @@ export function TwiggyApp() {
     setOrder(null);
     setSessionOrderId(null);
     setLastGenieReply(null);
-    setChatBusy(false);
     setScreen("home");
   }
 
@@ -249,7 +234,6 @@ export function TwiggyApp() {
       }
       setPreview(next);
       setHighValueConfirmed(confirmHigh);
-      setCartOpen(false);
       setScreen("preview");
       window.scrollTo({ top: 0, left: 0 });
     } catch (err) {
@@ -360,7 +344,15 @@ export function TwiggyApp() {
     </div>
   ) : null;
 
-  const refused = Boolean(lastGenieReply && isRefusalReply(lastGenieReply) && !chatBusy);
+  const genieOpen = signedIn && screen === "chat";
+
+  function applySavedProfile(next: UserProfile) {
+    setUser(next);
+    moodTouched.current = false;
+    setMood(moodFromProfile(next.diet));
+    void refreshCart();
+    void refreshLatestOrder();
+  }
 
   return (
     <div
@@ -368,19 +360,14 @@ export function TwiggyApp() {
       data-mood={mood}
       data-screen={screen}
     >
-      <RestaurantStage scene="table" mood={mood} reducedMotion={reducedMotion} />
-
       <header className="twiggy-header text-foreground">
         <div className="twiggy-header-row">
           <div className="twiggy-title">
-            <p className="twiggy-kicker">Food ordering</p>
             <p className="twiggy-wordmark">Twiggy Genie</p>
-            <p className="twiggy-tagline mt-1 text-sm text-muted-foreground">
-              Browse kitchens, ask Genie, and confirm every order with Yes.
-            </p>
           </div>
-          {signedIn ? (
+          {signedIn && user ? (
           <div className="twiggy-actions">
+            <LocationControl user={user} onSaved={applySavedProfile} />
             <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("home")}>
               Home
             </Button>
@@ -398,59 +385,24 @@ export function TwiggyApp() {
             >
               Profile
             </Button>
-            <Button type="button" variant="outline" className="h-11 px-4" onClick={logout}>
+            <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={logout}>
               Log out
             </Button>
             <Button
               type="button"
               className="h-11 px-4"
-              onClick={() => {
-                setScreen("cart");
-                setCartOpen(true);
-              }}
+              onClick={() => setScreen("cart")}
             >
               Cart · {cartCount}
             </Button>
           </div>
           ) : null}
         </div>
-        {signedIn ? (
-        <div className="twiggy-moods">
-          {(
-            [
-              ["default", "House"],
-              ["jain", "Jain"],
-              ["night", "Late night"],
-              ["dessert", "Dessert"],
-              ["spicy", "Spicy"],
-            ] as const
-          ).map(([value, label]) => (
-            <Button
-              key={value}
-              type="button"
-              size="sm"
-              variant={mood === value ? "default" : "outline"}
-              onClick={() => {
-                moodTouched.current = true;
-                setMood(value);
-              }}
-            >
-              {label}
-            </Button>
-          ))}
-        </div>
-        ) : null}
       </header>
 
-      <main className={`twiggy-table-main twiggy-screen mx-auto grid w-full max-w-6xl gap-4 px-4 pb-24 md:pb-10 ${signedIn ? "md:grid-cols-[minmax(0,1.15fr)_minmax(18rem,0.85fr)]" : ""}`}>
+      <main className={`twiggy-table-main twiggy-screen mx-auto grid w-full gap-4 px-4 pb-24 md:pb-10 ${genieOpen ? "max-w-3xl" : "max-w-6xl"}`}>
         <div className="grid min-w-0 gap-4">
           {sessionBanner}
-          {refused ? (
-            <p className="twiggy-alert px-3 py-2 text-sm" role="status">
-              Genie refused this request. The cart was left unchanged. Ask for a dish that fits the
-              saved profile, or update the profile.
-            </p>
-          ) : null}
           {!sessionReady ? (
             <p className="twiggy-panel px-4 py-3 text-sm" role="status">
               Loading your session…
@@ -463,7 +415,7 @@ export function TwiggyApp() {
           <>
           {previewError ? (
             <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
-              {previewError} The kitchen has not started. Preview again when the cart looks right.
+              {previewError}
             </p>
           ) : null}
 
@@ -474,17 +426,14 @@ export function TwiggyApp() {
               order={order}
               onOpenMenu={() => setScreen("menu")}
               onOpenGenie={() => setScreen("chat")}
-              onOpenCart={() => {
-                setScreen("cart");
-                setCartOpen(true);
-              }}
+              onOpenCart={() => setScreen("cart")}
               onTrack={() => setScreen("tracking")}
             />
           ) : null}
 
           {screen === "categories" || screen === "menu" ? (
             <MenuBrowser
-              key={`${homeCuisine}-${screen}`}
+              key={`${user?.city ?? ""}-${user?.diet ?? ""}-${screen}`}
               city={user?.city}
               diet={user?.diet}
               allergens={user?.allergens}
@@ -494,11 +443,11 @@ export function TwiggyApp() {
             />
           ) : null}
 
-          <div className={screen === "chat" ? "block" : "hidden"}>
+          <div className={screen === "chat" ? "genie-room block rounded-[1.35rem]" : "hidden"}>
             <ChatPanel
               disabled={!signedIn || !sessionReady}
               trackedOrder={sessionOrderId && order?.id === sessionOrderId ? order : null}
-              onBusyChange={setChatBusy}
+              onBusyChange={() => undefined}
               onGenieReply={(text) => {
                 setLastGenieReply(text);
                 if (isRefusalReply(text)) setPreview(null);
@@ -508,12 +457,12 @@ export function TwiggyApp() {
               }}
               onPreview={(next) => {
                 setPreview(next);
-                setCartOpen(false);
                 setScreen("preview");
                 window.scrollTo({ top: 0, left: 0 });
                 void refreshCart();
               }}
               onAfterTurn={async (reply) => {
+                await refreshMe();
                 await refreshCart();
                 try {
                   const body = await api("/api/cart");
@@ -533,11 +482,7 @@ export function TwiggyApp() {
             />
           </div>
 
-          {screen === "cart" ? (
-            <p className="twiggy-panel px-4 py-3 text-sm md:hidden" role="status">
-              The cart sheet is open. Change quantities, then preview the order.
-            </p>
-          ) : null}
+          {screen === "cart" ? cartPanel : null}
 
           {screen === "preview" && preview ? (
             <PreviewCard
@@ -570,19 +515,18 @@ export function TwiggyApp() {
 
           {screen === "tracking" && !order ? (
             <p className="twiggy-panel px-4 py-3 text-sm" role="status">
-              No order is on the ticket yet. Preview the cart and press Yes to place one.
+              No order yet.
             </p>
           ) : null}
 
           {screen === "placed" && !order ? (
             <p className="twiggy-panel px-4 py-3 text-sm" role="status">
-              The order ticket is still loading. Open tracking in a moment, or retry from the cart.
+              Loading the order…
             </p>
           ) : null}
           </>
           ) : null}
         </div>
-        {signedIn ? <aside className="hidden min-w-0 md:block">{cartPanel}</aside> : null}
       </main>
 
       {signedIn ? (
@@ -603,10 +547,7 @@ export function TwiggyApp() {
         <Button
           type="button"
           variant={screen === "cart" ? "default" : "outline"}
-          onClick={() => {
-            setScreen("cart");
-            setCartOpen(true);
-          }}
+          onClick={() => setScreen("cart")}
         >
           {cartStale ? "Retry" : `Cart ${cartCount}`}
         </Button>
@@ -616,26 +557,13 @@ export function TwiggyApp() {
       </nav>
       ) : null}
 
-      <Sheet open={cartOpen} onOpenChange={setCartOpen}>
-        <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto rounded-t-3xl border-t border-[#E0B15A]/30 bg-card md:hidden">
-          <SheetHeader>
-            <SheetTitle className="text-2xl font-bold tracking-tight text-white">Cart</SheetTitle>
-          </SheetHeader>
-          <div className="px-4 pb-6">{cartPanel}</div>
-        </SheetContent>
-      </Sheet>
-
       {user ? (
         <ProfilePanel
-          key={`${user.email ?? "guest"}-${user.city ?? ""}-${user.diet ?? ""}`}
+          key={`${user.email ?? "guest"}-${user.city ?? ""}-${user.diet ?? ""}-${user.address ?? ""}`}
           open={profileOpen}
           onOpenChange={setProfileOpen}
           user={user}
-          onSaved={(next) => {
-            setUser(next);
-            moodTouched.current = false;
-            setMood(moodFromProfile(next.diet));
-          }}
+          onSaved={applySavedProfile}
         />
       ) : null}
     </div>

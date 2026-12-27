@@ -143,6 +143,8 @@ export function normalizeUser(body: unknown): UserProfile {
     city: str(user.city),
     budget: num(user.budget),
     address: str(user.address),
+    lat: num(user.lat),
+    lng: num(user.lng),
   };
 }
 

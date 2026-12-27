@@ -611,6 +611,45 @@ describe("Twiggy MCP", { timeout: 120000 }, () => {
     });
   });
 
+  test("city change without a pin updates MCP search ETA from the new location", async () => {
+    const created = await createUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      lat: 12.96801,
+      lng: 77.5871,
+      budget: 500,
+    });
+    const eta = await import("../src/lib/eta");
+    const before = await withClient(created.token, async (client) => {
+      const result = structured(
+        (await client.callTool({
+          name: "search_restaurants",
+          arguments: { restaurant_id: "R001" },
+        })) as ToolResult,
+      );
+      const restaurants = result.restaurants as Array<{ id: string; eta_minutes: number }>;
+      return restaurants[0]?.eta_minutes;
+    });
+    assert.equal(typeof before, "number");
+
+    const moved = await auth.updateProfile(created.user.id, { city: "Mumbai" });
+    assert.equal(moved.lat, eta.CITY_PINS.Mumbai.lat);
+    assert.equal(moved.lng, eta.CITY_PINS.Mumbai.lng);
+
+    await withClient(created.token, async (client) => {
+      const result = structured(
+        (await client.callTool({
+          name: "search_restaurants",
+          arguments: { restaurant_id: "R001" },
+        })) as ToolResult,
+      );
+      const restaurants = result.restaurants as Array<{ id: string; eta_minutes: number }>;
+      assert.equal(restaurants[0]?.id, "R001");
+      assert.ok((restaurants[0]?.eta_minutes ?? 0) > (before ?? 0));
+    });
+  });
+
   test("injected descriptions are not returned raw", async () => {
     const { token } = await createUser({ diet: "veg", allergens: [], city: "Pune", budget: 500 });
     await withClient(token, async (client) => {

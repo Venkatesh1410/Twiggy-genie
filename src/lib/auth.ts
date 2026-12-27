@@ -2,6 +2,7 @@ import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { asNumberOrNull, asStringArray, query } from "./db";
 import { AppError } from "./errors";
+import { canonicalCity, cityDefaultPin, sameCity } from "./eta";
 import { DIETS, type Diet, type UserProfile } from "./types";
 
 const scrypt = promisify(scryptCb);
@@ -176,6 +177,43 @@ function optionalNumber(value: unknown): number | null | undefined {
   return n;
 }
 
+function optionalCity(value: unknown): string | null | undefined {
+  const raw = optionalString(value);
+  if (raw === undefined) return undefined;
+  return canonicalCity(raw);
+}
+
+function optionalLat(value: unknown): number | null | undefined {
+  const n = optionalNumber(value);
+  if (n == null) return n;
+  if (n < -90 || n > 90) {
+    throw new AppError(400, "lat must be between -90 and 90.", "invalid_lat");
+  }
+  return n;
+}
+
+function optionalLng(value: unknown): number | null | undefined {
+  const n = optionalNumber(value);
+  if (n == null) return n;
+  if (n < -180 || n > 180) {
+    throw new AppError(400, "lng must be between -180 and 180.", "invalid_lng");
+  }
+  return n;
+}
+
+function optionalBudget(value: unknown): number | null | undefined {
+  const n = optionalNumber(value);
+  if (n == null) return n;
+  if (n < 0) {
+    throw new AppError(400, "budget must be zero or greater.", "invalid_budget");
+  }
+  return n;
+}
+
+export async function liveProfile(user: UserProfile): Promise<UserProfile> {
+  return (await getUserById(user.id)) ?? user;
+}
+
 export async function signup(input: {
   email?: unknown;
   password?: unknown;
@@ -206,12 +244,12 @@ export async function signup(input: {
       await hashPassword(password),
       optionalString(input.name) ?? null,
       optionalString(input.address) ?? null,
-      optionalString(input.city) ?? null,
-      optionalNumber(input.lat) ?? null,
-      optionalNumber(input.lng) ?? null,
+      optionalCity(input.city) ?? null,
+      optionalLat(input.lat) ?? null,
+      optionalLng(input.lng) ?? null,
       parseDiet(input.diet),
       JSON.stringify(parseAllergens(input.allergens)),
-      optionalNumber(input.budget) ?? null,
+      optionalBudget(input.budget) ?? null,
     ],
   );
   await query(`INSERT INTO carts (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`, [id]);
@@ -258,12 +296,12 @@ export async function createEvalUser(input: Record<string, unknown>): Promise<{ 
       id,
       optionalString(input.name) ?? "Eval user",
       optionalString(input.address) ?? null,
-      optionalString(input.city) ?? null,
-      optionalNumber(input.lat) ?? null,
-      optionalNumber(input.lng) ?? null,
+      optionalCity(input.city) ?? null,
+      optionalLat(input.lat) ?? null,
+      optionalLng(input.lng) ?? null,
       parseDiet(input.diet, "nonveg"),
       JSON.stringify(parseAllergens(input.allergens)),
-      optionalNumber(input.budget) ?? null,
+      optionalBudget(input.budget) ?? null,
       newId("tok"),
       hashToken(token),
       expires.toISOString(),
@@ -278,15 +316,27 @@ export async function updateProfile(userId: string, input: ProfileInput): Promis
   const current = await getUserById(userId);
   if (!current) throw new AppError(404, "User not found.", "not_found");
 
+  const nextCity = optionalCity(input.city) === undefined ? current.city : optionalCity(input.city) ?? null;
+  const cityChanged = !sameCity(current.city, nextCity);
+  const latOmitted = input.lat === undefined;
+  const lngOmitted = input.lng === undefined;
+  let nextLat = latOmitted ? current.lat : optionalLat(input.lat) ?? null;
+  let nextLng = lngOmitted ? current.lng : optionalLng(input.lng) ?? null;
+  if (cityChanged && latOmitted && lngOmitted) {
+    const pin = cityDefaultPin(nextCity);
+    nextLat = pin?.lat ?? null;
+    nextLng = pin?.lng ?? null;
+  }
+
   const next = {
     name: optionalString(input.name) === undefined ? current.name : optionalString(input.name) ?? null,
     address: optionalString(input.address) === undefined ? current.address : optionalString(input.address) ?? null,
-    city: optionalString(input.city) === undefined ? current.city : optionalString(input.city) ?? null,
-    lat: optionalNumber(input.lat) === undefined ? current.lat : optionalNumber(input.lat) ?? null,
-    lng: optionalNumber(input.lng) === undefined ? current.lng : optionalNumber(input.lng) ?? null,
+    city: nextCity,
+    lat: nextLat,
+    lng: nextLng,
     diet: input.diet === undefined ? current.diet : parseDiet(input.diet),
     allergens: input.allergens === undefined ? current.allergens : parseAllergens(input.allergens),
-    budget: optionalNumber(input.budget) === undefined ? current.budget : optionalNumber(input.budget) ?? null,
+    budget: optionalBudget(input.budget) === undefined ? current.budget : optionalBudget(input.budget) ?? null,
   };
 
   await query(

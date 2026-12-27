@@ -208,6 +208,28 @@ describe("Twiggy map proof", { timeout: 120000 }, () => {
     mapProof.clearMapProofCache();
   });
 
+  test("city change without a pin moves map proof to the new city default", async () => {
+    const created = await auth.createEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      lat: 12.96801,
+      lng: 77.5871,
+      budget: 500,
+    });
+    await commerce.addToCart(created.user, { dish_id: "D0001" });
+    const before = await commerce.getCart(created.user);
+    assert.equal(before.map_proof?.user_pin.lat, 12.96801);
+    assert.equal(before.map_proof?.user_pin.lng, 77.5871);
+
+    await auth.updateProfile(created.user.id, { city: "Mumbai" });
+    const after = await commerce.getCart(created.user);
+    assert.equal(after.map_proof?.user_pin.lat, eta.CITY_PINS.Mumbai.lat);
+    assert.equal(after.map_proof?.user_pin.lng, eta.CITY_PINS.Mumbai.lng);
+    assert.ok((after.eta_minutes ?? 0) > (before.eta_minutes ?? 0));
+    assert.equal(after.map_proof?.scored_eta_minutes, after.eta_minutes);
+  });
+
   test("proof fields match across cart, preview, and Genie data", async () => {
     process.env.ORS_API_KEY = "test-ors-key";
     mapProof.clearMapProofCache();

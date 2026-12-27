@@ -2,17 +2,18 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, formatApiError, normalizeDishes, normalizeRestaurants } from "@/components/genie/api";
+import { Rupee, VegMark } from "@/components/genie/dish-meta";
 import { PlatedFood } from "@/components/genie/plated-food";
 import { CUISINES, type Dish, type Restaurant } from "@/components/genie/types";
 
 const MENU_CATEGORIES = CUISINES.filter((item) => item !== "Seafood");
 
-const cream = "#F6EFE4";
-const saffron = "#E36A2C";
-const terracotta = "#C4512A";
-const brown = "#3A2418";
-const mutedSaffron = "#E08A3C";
-const card = "#2a1a12";
+const CREAM = "#F4EFE6";
+const PAPER = "#FFF9F2";
+const INK = "#241C17";
+const CLAY = "#D4683A";
+const DISH_FONT = 'var(--font-fraunces), Fraunces, ui-serif, Georgia, serif';
+const UI_FONT = 'var(--font-outfit), Outfit, ui-sans-serif, sans-serif';
 
 type MenuDish = Dish & {
   restaurant: Restaurant;
@@ -24,13 +25,6 @@ function dishVisible(dish: Dish, diet: string | undefined, allergens: string[] |
   if (diet === "eggetarian" && dish.veg_type === "nonveg") return false;
   const blocked = new Set((allergens ?? []).map((item) => item.toLowerCase()));
   return !(dish.allergens ?? []).some((allergen) => blocked.has(allergen.toLowerCase()));
-}
-
-function dietLabel(dish: Dish) {
-  if (dish.veg_type === "veg") return "Veg";
-  if (dish.veg_type === "egg") return "Egg";
-  if (dish.veg_type === "nonveg") return "Non-veg";
-  return "Diet n/a";
 }
 
 function matchesQuery(item: MenuDish, query: string) {
@@ -203,7 +197,7 @@ export function MenuBrowser({
         if (failures.length > 0 && dishes.length === 0) {
           setError(failures[0] ?? "Menus could not be loaded.");
         } else if (failures.length > 0) {
-          setError(`${failures.length} kitchen menu${failures.length === 1 ? "" : "s"} could not be loaded.`);
+          setError("Some menus could not be loaded.");
         }
       } catch (err) {
         if (cancelled) return;
@@ -261,7 +255,7 @@ export function MenuBrowser({
 
   async function addDish(dish: MenuDish) {
     if (restaurantClosed(dish.restaurant)) {
-      setError(`${dish.restaurant.name} is closed and cannot take an order.`);
+      setError(`${dish.restaurant.name} is closed.`);
       return;
     }
     setAddingId(dish.id);
@@ -282,45 +276,60 @@ export function MenuBrowser({
   const tap = {
     minHeight: 44,
     minWidth: 44,
-    fontFamily: "var(--font-plus-jakarta), 'Plus Jakarta Sans', ui-sans-serif, sans-serif",
+    fontFamily: UI_FONT,
   } as const;
 
   return (
     <section
-      className="twiggy-menu-dark grid gap-4"
+      className="twiggy-menu grid gap-4"
       style={{
-        background: brown,
-        color: cream,
+        background: CREAM,
+        color: INK,
         borderRadius: "1.35rem",
         padding: "1.15rem",
-        fontFamily: "var(--font-plus-jakarta), 'Plus Jakarta Sans', ui-sans-serif, sans-serif",
+        fontFamily: UI_FONT,
       }}
     >
       <style>{`
-        .twiggy-menu-dark .twiggy-menu-card {
+        .twiggy-menu .twiggy-menu-grid {
+          list-style: none;
+          margin: 0;
+          padding: 0;
           display: grid;
-          grid-template-columns: 6.6rem minmax(0, 1fr);
+          gap: 0.85rem;
+        }
+        .twiggy-menu .twiggy-menu-card {
+          display: grid;
+          grid-template-columns: 6.8rem minmax(0, 1fr);
           gap: 0.9rem;
           align-items: stretch;
         }
-        .twiggy-menu-dark .twiggy-menu-photo {
-          min-height: 6.6rem;
+        .twiggy-menu .twiggy-menu-photo {
+          min-height: 6.8rem;
         }
-        .twiggy-menu-dark input::placeholder {
-          color: #e08a3c;
-          opacity: 0.9;
+        .twiggy-menu input::placeholder {
+          color: ${CLAY};
+          opacity: 0.85;
         }
         @media (min-width: 768px) {
-          .twiggy-menu-dark .twiggy-menu-card {
-            grid-template-columns: 9.5rem minmax(0, 1fr);
+          .twiggy-menu .twiggy-menu-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
           }
-          .twiggy-menu-dark .twiggy-menu-photo {
-            min-height: 9.5rem;
+          .twiggy-menu .twiggy-menu-card {
+            grid-template-columns: 1fr;
+          }
+          .twiggy-menu .twiggy-menu-photo {
+            min-height: 11rem;
+          }
+        }
+        @media (min-width: 1100px) {
+          .twiggy-menu .twiggy-menu-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
           }
         }
         @media (prefers-reduced-motion: reduce) {
-          .twiggy-menu-dark,
-          .twiggy-menu-dark * {
+          .twiggy-menu,
+          .twiggy-menu * {
             animation: none !important;
             transition: none !important;
           }
@@ -331,42 +340,33 @@ export function MenuBrowser({
         <h2
           style={{
             margin: 0,
-            fontSize: "clamp(2.2rem, 7vw, 3.1rem)",
-            lineHeight: 0.95,
-            letterSpacing: "0.08em",
-            color: saffron,
-            fontWeight: 800,
+            fontFamily: DISH_FONT,
+            fontSize: "clamp(1.8rem, 5vw, 2.4rem)",
+            lineHeight: 1.05,
+            color: INK,
+            fontWeight: 600,
           }}
         >
-          MENU
+          Menu
         </h2>
-        <p
-          style={{
-            margin: 0,
-            letterSpacing: "0.18em",
-            textTransform: "uppercase",
-            color: mutedSaffron,
-            fontSize: "0.78rem",
-            fontWeight: 700,
-          }}
-        >
-          Twiggy Genie{city ? ` · ${city}` : ""}
-        </p>
+        {city ? (
+          <p style={{ margin: 0, color: CLAY, fontSize: "0.92rem", fontWeight: 600 }}>{city}</p>
+        ) : null}
       </div>
 
       {disabled ? (
-        <p style={{ margin: 0, fontSize: "0.95rem", color: cream }}>Log in to add dishes to the cart.</p>
+        <p style={{ margin: 0, fontSize: "0.95rem", color: INK }}>Log in to add dishes.</p>
       ) : null}
 
       {error ? (
         <div
           role="alert"
           style={{
-            background: card,
-            border: `1px solid ${mutedSaffron}`,
+            background: PAPER,
+            border: `1px solid ${CLAY}`,
             borderRadius: "0.9rem",
             padding: "0.75rem 0.9rem",
-            color: cream,
+            color: INK,
           }}
         >
           <p style={{ margin: 0 }}>{error}</p>
@@ -378,8 +378,8 @@ export function MenuBrowser({
               marginTop: "0.6rem",
               border: "none",
               borderRadius: "999px",
-              background: saffron,
-              color: cream,
+              background: CLAY,
+              color: PAPER,
               padding: "0 1rem",
               fontWeight: 700,
               cursor: "pointer",
@@ -390,22 +390,23 @@ export function MenuBrowser({
         </div>
       ) : null}
 
-      <label className="grid gap-1" htmlFor="menu-q" style={{ color: cream, fontWeight: 600 }}>
+      <label className="grid gap-1" htmlFor="menu-q" style={{ color: INK, fontWeight: 600, fontFamily: UI_FONT }}>
         Search
         <input
           id="menu-q"
           value={q}
           onChange={(event) => setQ(event.target.value)}
-          placeholder="Search dishes, cuisines, kitchens…"
+          placeholder={city ? `Search ${city}` : "Search dishes"}
           style={{
             ...tap,
             width: "100%",
             borderRadius: "999px",
-            border: `1px solid ${mutedSaffron}`,
-            background: card,
-            color: cream,
+            border: `1px solid ${CLAY}`,
+            background: PAPER,
+            color: INK,
             padding: "0 1rem",
             fontSize: "1rem",
+            fontFamily: UI_FONT,
           }}
         />
       </label>
@@ -435,55 +436,50 @@ export function MenuBrowser({
                 gap: "0.35rem",
                 border: "none",
                 background: "transparent",
-                color: cream,
+                color: INK,
                 padding: 0,
                 cursor: "pointer",
                 minWidth: 64,
+                fontFamily: UI_FONT,
               }}
             >
               <span
                 style={{
                   width: 52,
                   height: 52,
+                  minWidth: 44,
+                  minHeight: 44,
                   borderRadius: "999px",
                   display: "grid",
                   placeItems: "center",
-                  background: selected ? saffron : card,
-                  color: selected ? cream : mutedSaffron,
-                  border: selected ? "none" : `1px solid ${mutedSaffron}`,
+                  background: selected ? CLAY : PAPER,
+                  color: selected ? PAPER : CLAY,
+                  border: selected ? "none" : `1px solid ${CLAY}`,
                 }}
               >
                 <CategoryIcon label={label} />
               </span>
-              <span style={{ fontSize: "0.72rem", fontWeight: 700, whiteSpace: "nowrap" }}>{label}</span>
+              <span style={{ fontSize: "0.72rem", fontWeight: 700, whiteSpace: "nowrap", fontFamily: UI_FONT }}>
+                {label}
+              </span>
             </button>
           );
         })}
       </div>
 
-      {busy ? (
-        <p role="status" style={{ margin: 0, color: cream }}>
-          Loading dishes from open and closed kitchens…
+      {busy && visibleDishes.length === 0 ? (
+        <p role="status" style={{ margin: 0, color: INK }}>
+          Loading…
         </p>
       ) : null}
 
       {!busy && loaded && visibleDishes.length === 0 && !error ? (
-        <p style={{ margin: 0, color: cream }}>
-          {cuisine
-            ? `No ${cuisine} dishes are on this ${city ?? "city"} menu for the saved diet and allergens. Try another category, dish, or kitchen.`
-            : "No dishes match this search, saved diet, and allergens. Try another dish, cuisine, or kitchen."}
+        <p role="status" style={{ margin: 0, color: INK }}>
+          No dishes found.
         </p>
       ) : null}
 
-      <ul
-        style={{
-          listStyle: "none",
-          margin: 0,
-          padding: 0,
-          display: "grid",
-          gap: "0.85rem",
-        }}
-      >
+      <ul className="twiggy-menu-grid">
         {visibleDishes.map((dish) => {
           const closed = restaurantClosed(dish.restaurant);
           const eta = dish.restaurant.eta;
@@ -492,71 +488,59 @@ export function MenuBrowser({
               key={dish.id}
               className="twiggy-menu-card"
               style={{
-                background: card,
-                border: `1px solid color-mix(in srgb, ${mutedSaffron} 35%, ${brown})`,
+                background: PAPER,
+                border: `1px solid color-mix(in srgb, ${CLAY} 28%, ${CREAM})`,
                 borderRadius: "1.15rem",
                 padding: "0.7rem",
               }}
             >
               <div className="twiggy-menu-photo">
-                <PlatedFood name={dish.name} size="lg" />
+                <PlatedFood id={dish.id} name={dish.name} size="lg" />
               </div>
               <div style={{ display: "grid", gap: "0.4rem", alignContent: "center", minWidth: 0 }}>
                 <div style={{ display: "flex", justifyContent: "space-between", gap: "0.7rem" }}>
-                  <p style={{ margin: 0, fontSize: "1.12rem", fontWeight: 700, lineHeight: 1.2, color: cream }}>
-                    {dish.name}
-                  </p>
-                  <p style={{ margin: 0, fontWeight: 800, color: saffron, whiteSpace: "nowrap" }}>
-                    {typeof dish.price === "number" ? `₹${dish.price}` : "Price on request"}
-                  </p>
-                </div>
-                <div
-                  aria-hidden="true"
-                  style={{ height: 1, background: mutedSaffron, opacity: 0.7, width: "100%" }}
-                />
-                <p style={{ margin: 0, fontSize: "0.88rem", color: cream, opacity: 0.82 }}>
-                  {dish.restaurant.name}
-                  {dish.restaurant.cuisine ? ` · ${dish.restaurant.cuisine}` : ""}
-                </p>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", alignItems: "center" }}>
-                  <span
+                  <p
                     style={{
-                      border: `1px solid ${mutedSaffron}`,
-                      color: cream,
-                      borderRadius: "999px",
-                      padding: "0.12rem 0.55rem",
-                      fontSize: "0.75rem",
-                      fontWeight: 700,
+                      margin: 0,
+                      fontFamily: DISH_FONT,
+                      fontSize: "1.18rem",
+                      fontWeight: 600,
+                      lineHeight: 1.2,
+                      color: INK,
                     }}
                   >
-                    {dietLabel(dish)}
-                  </span>
-                  {dish.jain_friendly ? (
-                    <span style={{ fontSize: "0.75rem", color: mutedSaffron }}>Jain-friendly</span>
-                  ) : null}
+                    {dish.name}
+                  </p>
+                  <p style={{ margin: 0, whiteSpace: "nowrap", fontFamily: UI_FONT }}>
+                    <Rupee value={dish.price} />
+                  </p>
+                </div>
+                <p style={{ margin: 0, fontSize: "0.88rem", color: INK, opacity: 0.82, fontFamily: UI_FONT }}>
+                  {dish.restaurant.name}
+                </p>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem", alignItems: "center" }}>
+                  <VegMark vegType={dish.veg_type} />
                   {typeof eta === "number" ? (
-                    <span style={{ fontSize: "0.75rem", color: cream, opacity: 0.8 }}>ETA {eta} min</span>
-                  ) : null}
+                    <span style={{ fontSize: "0.78rem", color: INK, fontFamily: UI_FONT }}>ETA {eta} min</span>
+                  ) : (
+                    <span style={{ fontSize: "0.78rem", color: INK, fontFamily: UI_FONT }}>ETA n/a</span>
+                  )}
                   {closed ? (
                     <span
                       style={{
                         fontSize: "0.75rem",
                         fontWeight: 700,
-                        color: cream,
-                        background: terracotta,
+                        color: PAPER,
+                        background: CLAY,
                         borderRadius: "999px",
                         padding: "0.12rem 0.55rem",
+                        fontFamily: UI_FONT,
                       }}
                     >
                       Closed
                     </span>
                   ) : null}
                 </div>
-                <p style={{ margin: 0, fontSize: "0.78rem", color: cream, opacity: 0.75 }}>
-                  {(dish.allergens ?? []).length > 0
-                    ? `Allergens: ${(dish.allergens ?? []).map((item) => item.replace("_", " ")).join(", ")}`
-                    : "No listed allergens"}
-                </p>
                 <button
                   type="button"
                   disabled={disabled || closed || addingId === dish.id}
@@ -566,9 +550,10 @@ export function MenuBrowser({
                     width: "100%",
                     border: "none",
                     borderRadius: "0.85rem",
-                    background: closed || disabled ? "#5a4032" : saffron,
-                    color: cream,
+                    background: closed || disabled ? "#CDBFB3" : CLAY,
+                    color: closed || disabled ? INK : PAPER,
                     fontWeight: 700,
+                    fontFamily: UI_FONT,
                     cursor: disabled || closed ? "not-allowed" : "pointer",
                   }}
                 >

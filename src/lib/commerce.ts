@@ -8,6 +8,7 @@ import {
   transaction,
 } from "./db";
 import { AppError } from "./errors";
+import { liveProfile } from "./auth";
 import { etaMinutes, resolveUserPin, restaurantEtaMinutes } from "./eta";
 import { assertOrderable, assertWithinBudget } from "./guardrails";
 import { getMapProof } from "./map-proof";
@@ -267,7 +268,8 @@ export async function searchRestaurants(
     params,
   );
 
-  const pinUser = user ?? (filters.city ? { city: filters.city, lat: null, lng: null, diet: "nonveg" as const, allergens: [], budget: null, id: "", email: null, name: null, address: null } : null);
+  const live = user ? await liveProfile(user) : null;
+  const pinUser = live ?? (filters.city ? { city: filters.city, lat: null, lng: null, diet: "nonveg" as const, allergens: [], budget: null, id: "", email: null, name: null, address: null } : null);
 
   let restaurants = result.rows.map((row) => {
     const restaurant = mapRestaurant(row);
@@ -288,12 +290,13 @@ export async function getMenu(restaurantId: string, user?: UserProfile | null) {
   if (!restaurant) {
     throw new AppError(404, `Restaurant ${restaurantId} was not found.`, "not_found");
   }
+  const live = user ? await liveProfile(user) : null;
   const dishes = await query<DishRow>(
     `SELECT * FROM dishes WHERE restaurant_id = $1 ORDER BY id`,
     [restaurantId],
   );
   return {
-    restaurant: publicRestaurant(restaurant, user),
+    restaurant: publicRestaurant(restaurant, live),
     dishes: dishes.rows.map((row) => publicDish(mapDish(row))),
   };
 }
@@ -316,6 +319,7 @@ function parseCartItems(value: unknown): Array<DishRow & { quantity: number | st
 }
 
 export async function getCart(user: UserProfile): Promise<CartView> {
+  user = await liveProfile(user);
   const result = await query<{
     restaurant_id: string | null;
     restaurant_name: string | null;
@@ -422,6 +426,7 @@ export async function addToCart(
   user: UserProfile,
   input: { dish_id?: unknown; quantity?: unknown; price?: unknown },
 ) {
+  user = await liveProfile(user);
   const dishId = String(input.dish_id ?? "").trim();
   if (!dishId) throw new AppError(400, "dish_id is required.", "invalid_dish");
   const quantity = input.quantity == null ? 1 : Number(input.quantity);
@@ -507,6 +512,7 @@ export async function updateCartItem(
   user: UserProfile,
   input: { dish_id?: unknown; quantity?: unknown },
 ) {
+  user = await liveProfile(user);
   const dishId = String(input.dish_id ?? "").trim();
   if (!dishId) throw new AppError(400, "dish_id is required.", "invalid_dish");
   const quantity = Number(input.quantity);

@@ -1,11 +1,11 @@
 import {
-  DISH_NOT_IN_CATALOGUE,
-  RESTAURANT_NOT_IN_CATALOGUE,
   dishNameMatches,
   dishSafeForUser,
   hasActSignal,
   HIGH_VALUE_LIMIT,
   isStatusQuestion,
+  missingDishReply,
+  missingRestaurantReply,
   parseRequest,
   profileConflict,
   shouldAskClarifyingQuestion,
@@ -348,16 +348,42 @@ export async function catalogueMissReply(input: {
   mcp: GenieMcpSession;
   emit: PlannerEmit;
   parsed: ParsedRequest;
+  user?: UserProfile;
 }): Promise<string | null> {
   if (input.parsed.restaurantQuery) {
     const exists = await restaurantInCatalogue(input.mcp, input.emit, input.parsed.restaurantQuery);
-    if (!exists) return RESTAURANT_NOT_IN_CATALOGUE;
+    if (!exists) {
+      return missingRestaurantReply(input.parsed.restaurantQuery, input.user?.city ?? null);
+    }
   }
   if (input.parsed.dish) {
     const exists = await dishInCatalogue(input.parsed.dish);
-    if (!exists) return DISH_NOT_IN_CATALOGUE;
+    if (!exists) {
+      const closest = input.user
+        ? await closestSafeDish(input.mcp, input.emit, input.user, input.parsed)
+        : null;
+      return missingDishReply(input.parsed.dish, input.user?.city ?? null, closest);
+    }
   }
   return null;
+}
+
+async function closestSafeDish(
+  mcp: GenieMcpSession,
+  emit: PlannerEmit,
+  user: UserProfile,
+  parsed: ParsedRequest,
+): Promise<{ name: string; restaurant_name: string; price: number } | null> {
+  const relaxed: ParsedRequest = {
+    ...parsed,
+    dish: null,
+    restaurantQuery: null,
+    cuisine: parsed.cuisine ?? (/\b(sushi|salad|light)\b/i.test(parsed.dish ?? "") ? "Healthy" : parsed.cuisine),
+  };
+  const found = await collectCandidates(mcp, emit, user, relaxed, { relaxDish: true, relaxCuisine: true });
+  const choice = found.candidates[0];
+  if (!choice) return null;
+  return { name: choice.name, restaurant_name: choice.restaurant_name, price: choice.price };
 }
 
 async function previewAndWait(
@@ -450,7 +476,7 @@ export async function runDeterministicPlanner(input: {
     const paneer = cart.items.find((item) => /paneer/i.test(item.name));
     if (!paneer) {
       return {
-        text: "There is no paneer dish in the cart to swap. I want to help. Which item should I change?",
+        text: "There is no paneer dish in the cart to swap. Which item should I change?",
         preview: null,
         confirmation_id: null,
         awaiting: null,
@@ -484,7 +510,7 @@ export async function runDeterministicPlanner(input: {
   }
 
   if (!parsed.wantsBetter && !parsed.wantsSummary && !parsed.wantsBest) {
-    const catalogueMiss = await catalogueMissReply({ mcp, emit, parsed });
+    const catalogueMiss = await catalogueMissReply({ mcp, emit, parsed, user });
     if (catalogueMiss) {
       return {
         text: catalogueMiss,
@@ -520,15 +546,16 @@ export async function runDeterministicPlanner(input: {
   const found = await collectCandidates(mcp, emit, user, parsed);
   if (found.restaurantMiss) {
     return {
-      text: RESTAURANT_NOT_IN_CATALOGUE,
+      text: missingRestaurantReply(parsed.restaurantQuery ?? "That restaurant", user.city),
       preview: null,
       confirmation_id: null,
       awaiting: null,
     };
   }
   if (found.dishMiss) {
+    const closest = await closestSafeDish(mcp, emit, user, parsed);
     return {
-      text: DISH_NOT_IN_CATALOGUE,
+      text: missingDishReply(parsed.dish ?? "That dish", user.city, closest),
       preview: null,
       confirmation_id: null,
       awaiting: null,
@@ -538,7 +565,7 @@ export async function runDeterministicPlanner(input: {
 
   if (found.candidates.length === 0) {
     return {
-      text: "I could not find a safe dish that matches your diet, allergens, and city. I want to help. Try another dish or a higher budget?",
+      text: "I could not find a safe dish that matches your diet, allergens, and city. Try another dish or a higher budget?",
       preview: null,
       confirmation_id: null,
       awaiting: null,
@@ -555,7 +582,7 @@ export async function runDeterministicPlanner(input: {
         ? ` ${quantity} of those would total ₹${projected}, which is above ₹2000.`
         : "";
     return {
-      text: `Nothing safe matched that request exactly. Closest safe alternative: ${choice.name} at ${choice.restaurant_name}, ₹${choice.price}, ETA ${choice.eta_minutes ?? "?"} minutes.${extra} Should I add ${quantity > 1 ? `${quantity} of ` : ""}${choice.name}?`,
+      text: `Nothing safe matched that exactly. Closest I can offer is ${choice.name} at ${choice.restaurant_name}, ₹${choice.price}, scored ETA ${choice.eta_minutes ?? "?"} min.${extra} Should I add ${quantity > 1 ? `${quantity} of ` : ""}${choice.name}?`,
       preview: null,
       confirmation_id: null,
       awaiting: null,
@@ -658,7 +685,7 @@ export function pendingConfirmationReply(
   awaiting?: "yes" | "high_value" | null,
 ): string {
   if (!cart?.items.length) {
-    return "The cart is empty. I want to help. What should I order?";
+    return "The cart is empty. What should I order?";
   }
   if (awaiting === "high_value") {
     const total = Number(preview?.total ?? cart.total);
@@ -688,7 +715,7 @@ async function handleFollowUp(input: {
   if (parsed.wantsSummary && !parsed.wantsBetter && !parsed.wantsBest) {
     if (!current) {
       return {
-        text: "The cart is empty. I want to help. Tell me the dish, budget, and anything you cannot eat.",
+        text: "The cart is empty. Tell me the dish, budget, and anything you cannot eat.",
         preview: null,
         confirmation_id: null,
         awaiting: null,
@@ -755,7 +782,7 @@ export function statusReplyFromCart(cart: CartView, latestOrder?: OrderView | nu
     if (latestOrder) {
       return `Order ${latestOrder.id} is ${latestOrder.status}, scored ETA ${latestOrder.eta_minutes} min. Proof is on the dish card.`;
     }
-    return "The cart is empty. I want to help. What should I order?";
+    return "The cart is empty. What should I order?";
   }
   const items = cart.items.map((item) => `${item.quantity}× ${item.name}`).join(", ");
   return `${items} from ${cart.restaurant_name ?? "the restaurant"}, ₹${cart.total}, scored ETA ${cart.eta_minutes ?? "?"} min. Proof is on the dish card.`;

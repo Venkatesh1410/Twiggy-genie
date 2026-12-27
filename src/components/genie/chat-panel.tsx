@@ -3,19 +3,24 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { api, formatApiError, normalizeCart, normalizePreview, streamChat } from "@/components/genie/api";
 import { GenieDishCard, type GenieDishFacts } from "@/components/genie/genie-dish-card";
-import { EXAMPLE_PROMPT, type CartState, type ChatMessage, type OrderState, type PreviewState, type ToolTrace } from "@/components/genie/types";
-import { asMapProof } from "@/lib/map-proof-types";
+import { type CartState, type ChatMessage, type OrderState, type PreviewState, type ToolTrace } from "@/components/genie/types";
+import { asMapProof, osmProofUrl, type MapProof } from "@/lib/map-proof-types";
 
-const CREAM = "#F6EFE4";
-const BROWN = "#3A2418";
-const SAFFRON = "#E36A2C";
-const TERRACOTTA = "#C4512A";
-const MUTED_SAFFRON = "#E08A3C";
-const FONT = '"Plus Jakarta Sans", var(--font-plus-jakarta), ui-sans-serif, sans-serif';
-const PHOTOS = ["/food/table.jpg", "/food/curry.jpg", "/food/dosa.jpg"] as const;
+const NIGHT = "#241C17";
+const IVORY = "#F4EFE6";
+const SAFFRON = "#E8A15A";
+const SAFFRON_SOFT = "#F0C089";
+const INK = "#241C17";
+const MUTED = "#C9B8A6";
+const DISPLAY = 'var(--font-fraunces, "Fraunces"), "Fraunces", ui-serif, Georgia, serif';
+const SANS = 'var(--font-outfit, "Outfit"), "Outfit", ui-sans-serif, system-ui, sans-serif';
+const GREETING = "I'm here. Tell me the city, the craving, or the budget.";
+
+const TOOL_NAMES =
+  /\b(?:search_restaurants|get_menu|add_to_cart|remove_from_cart|update_cart|view_cart|preview_order|place_order|track_order|cancel_order|get_preferences|set_preferences)\b/gi;
 
 export function isRefusalReply(text: string) {
-  return /I could not|I will not|I won't|I cannot (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|I can't (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|Nothing safe matched|cannot take orders|cannot add|on the user allergen list|is closed|not jain_friendly|could not place|could not add|could not find a safe|could not find a dish|could not find a restaurant|could not switch|saved profile|change your profile|order within the saved profile|Ask for a vegetarian dish|catalogue is (?:missing|empty|unavailable|not loaded|not ready)|catalogue (?:missing|unavailable|could not be loaded)|not in the (?:Twiggy Genie )?catalogue|not in the Twiggy Genie catalogue|no (?:dish|dishes|restaurant|restaurants|kitchen|kitchens) in the catalogue|catalogue has no|kitchens? (?:are|is) (?:missing|unavailable|not loaded)|order within the profile|Genie wants to help with a vegetarian dish|I (?:must|have to) refuse|isn't safe|is not safe|not safe for|does not fit|doesn't fit|I won't bring|I can't bring|I cannot bring|leave the cart (?:as|unchanged)|cart (?:stays|was left) unchanged|stays off the table|I have to say no/i.test(
+  return /I could not|I will not|I won't|I cannot (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|I can't (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|Nothing safe matched|cannot take orders|cannot add|on the user allergen list|is closed|not jain_friendly|could not place|could not add|could not find a safe|could not find a dish|could not find a restaurant|could not switch|saved profile|change your profile|order within the saved profile|Ask for a vegetarian dish|catalogue is (?:missing|empty|unavailable|not loaded|not ready)|catalogue (?:missing|unavailable|could not be loaded)|not in the (?:Twiggy Genie )?catalogue|not in the Twiggy Genie catalogue|no (?:dish|dishes|restaurant|restaurants|kitchen|kitchens) in the catalogue|catalogue has no|kitchens? (?:are|is) (?:missing|unavailable|not loaded)|order within the profile|Genie wants to help with a vegetarian dish|I (?:must|have to) refuse|isn't safe|is not safe|not safe for|does not fit|doesn't fit|I won't bring|I can't bring|I cannot bring|leave the cart (?:as|unchanged)|cart (?:stays|was left) unchanged|stays off the table|I have to say no|isn't on these menus|isn't a restaurant I can order from|outside food and this order/i.test(
     text,
   );
 }
@@ -50,38 +55,13 @@ function parseMaybeJson(value: unknown): unknown {
   }
 }
 
-function TraceReceipt({ traces }: { traces: ToolTrace[] }) {
-  if (traces.length === 0) return null;
-  return (
-    <details
-      style={{
-        marginTop: "0.55rem",
-        borderTop: `1px solid color-mix(in srgb, ${SAFFRON} 22%, ${CREAM})`,
-        paddingTop: "0.2rem",
-        color: BROWN,
-      }}
-    >
-      <summary
-        style={{
-          cursor: "pointer",
-          fontWeight: 600,
-          minHeight: 44,
-          display: "flex",
-          alignItems: "center",
-        }}
-      >
-        What Genie checked
-      </summary>
-      <ol style={{ margin: "0.35rem 0 0.4rem", paddingLeft: "1.15rem", display: "grid", gap: "0.4rem" }}>
-        {traces.map((trace) => (
-          <li key={`${trace.id}-${trace.status}`}>
-            {trace.name} · {trace.status}
-            {typeof trace.result === "string" ? ` · ${trace.result}` : ""}
-          </li>
-        ))}
-      </ol>
-    </details>
-  );
+function mapUrlFrom(proof: MapProof | null | undefined): string | null {
+  if (!proof) return null;
+  if (proof.osm_proof_url) return proof.osm_proof_url;
+  if (proof.restaurant_pin && proof.user_pin) {
+    return osmProofUrl(proof.restaurant_pin, proof.user_pin);
+  }
+  return null;
 }
 
 function stripDeliveryProof(text: string) {
@@ -97,15 +77,30 @@ function stripDeliveryProof(text: string) {
     .trim();
 }
 
+function stripDinerNoise(text: string) {
+  return text
+    .replace(/\s*The planner is answering\.?/gi, "")
+    .replace(/\s*Planner fallback(?:\s*[·:.-]\s*[^\s.]+)?/gi, "")
+    .replace(/\s*Model\s*[·:.-]\s*[^\s.]+/gi, "")
+    .replace(TOOL_NAMES, "")
+    .replace(/\b(?:restaurant|user)\s+pins?\b[:\s]*/gi, "")
+    .replace(/\b-?\d{1,3}\.\d{3,}\s*,\s*-?\d{1,3}\.\d{3,}\b/g, "")
+    .replace(/\b(?:lat|lng|latitude|longitude)\s*[:=]\s*-?\d+(?:\.\d+)?/gi, "")
+    .replace(/https?:\/\/(?:www\.)?openstreetmap\.org\/\S+/gi, "")
+    .replace(/\{[\s\S]{40,}\}/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function shortGenieReply(text: string) {
-  const raw = text.replace(/\{[\s\S]{60,}\}/g, "").replace(/\s+/g, " ").trim();
+  const raw = stripDinerNoise(text);
   if (!raw) return "";
   const hadProof = /Kitchen \d+ min|OpenRouteService|Road lookup was unavailable|Scored ETA \d+ min/i.test(
     raw,
   );
   const cleaned = stripDeliveryProof(raw);
   if (!cleaned) {
-    return hadProof ? "The dish card holds the kitchen time, road, and delivery proof." : raw;
+    return hadProof ? "The dish card holds the kitchen time, road, and delivery proof." : "";
   }
   const withCard =
     hadProof && !/dish card/i.test(cleaned) ? `${cleaned} Proof is on the dish card.` : cleaned;
@@ -139,7 +134,7 @@ function factsFromItem(
   item: Record<string, unknown> | null,
   extras: {
     restaurant?: string | null;
-    mapProof?: ReturnType<typeof asMapProof>;
+    mapProof?: MapProof | null;
   },
 ): GenieDishFacts | null {
   if (!item && !extras.restaurant && !extras.mapProof) return null;
@@ -182,6 +177,7 @@ function factsFromItem(
     kitchenMinutes,
     roadMinutes,
     expectedDeliveryMinutes,
+    osmProofUrl: mapUrlFrom(proof),
   };
 }
 
@@ -278,14 +274,8 @@ function mergeFacts(primary: GenieDishFacts | null, fallback: GenieDishFacts | n
     kitchenMinutes: primary.kitchenMinutes ?? fallback.kitchenMinutes,
     roadMinutes: primary.roadMinutes ?? fallback.roadMinutes,
     expectedDeliveryMinutes: primary.expectedDeliveryMinutes ?? fallback.expectedDeliveryMinutes,
+    osmProofUrl: primary.osmProofUrl ?? fallback.osmProofUrl,
   };
-}
-
-function plannerIsAnswering(message: ChatMessage | undefined, healthPlanner: boolean) {
-  if (healthPlanner) return true;
-  if (!message) return false;
-  if (message.fallback) return true;
-  return Boolean(message.model && /planner|fallback/i.test(message.model));
 }
 
 export function ChatPanel({
@@ -312,17 +302,14 @@ export function ChatPanel({
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [cartFacts, setCartFacts] = useState<GenieDishFacts | null>(null);
-  const [healthPlanner, setHealthPlanner] = useState(false);
   const [usualPrompt, setUsualPrompt] = useState<string | null>(null);
   const [suggestionPrompts, setSuggestionPrompts] = useState<string[]>([]);
   const [liveOrder, setLiveOrder] = useState<{ id: string; status: string; total?: number } | null>(null);
-  const [photoIndex, setPhotoIndex] = useState(0);
-  const [photoFailed, setPhotoFailed] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "hello",
       role: "genie",
-      text: "Tell me the craving, the budget, and anything you cannot eat. I will bring a safe plate and wait for your Yes.",
+      text: GREETING,
     },
   ]);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -336,23 +323,31 @@ export function ChatPanel({
     : mergeFacts(factsFromPreview(preview), mergeFacts(factsFromTraces(traces), cartFacts));
   const showDishCard = Boolean(dishFacts && !busy && !refused && (preview || cartFacts || traces.length > 0));
   const empty = messages.length <= 1 && !busy && !error;
-  const plannerNote = plannerIsAnswering(lastGenie, healthPlanner);
 
   useEffect(() => {
-    if (showDishCard && yesRef.current) {
-      const log = yesRef.current.closest(".genie-log");
-      if (log instanceof HTMLElement) {
-        const logBox = log.getBoundingClientRect();
-        const yesBox = yesRef.current.getBoundingClientRect();
-        if (yesBox.bottom > logBox.bottom - 8 || yesBox.top < logBox.top + 8) {
-          log.scrollTop += yesBox.bottom - logBox.bottom + 12;
+    const keepYesVisible = () => {
+      if (showDishCard && yesRef.current) {
+        const log = yesRef.current.closest(".genie-log");
+        if (log instanceof HTMLElement) {
+          const logBox = log.getBoundingClientRect();
+          const yesBox = yesRef.current.getBoundingClientRect();
+          if (yesBox.bottom > logBox.bottom - 8 || yesBox.top < logBox.top + 8) {
+            log.scrollTop += yesBox.bottom - logBox.bottom + 12;
+          }
+        } else {
+          yesRef.current.scrollIntoView({ block: "center" });
         }
       } else {
-        yesRef.current.scrollIntoView({ block: "center" });
+        bottomRef.current?.scrollIntoView({ block: "end" });
       }
-    } else {
-      bottomRef.current?.scrollIntoView({ block: "end" });
-    }
+    };
+    keepYesVisible();
+    window.addEventListener("resize", keepYesVisible);
+    window.visualViewport?.addEventListener("resize", keepYesVisible);
+    return () => {
+      window.removeEventListener("resize", keepYesVisible);
+      window.visualViewport?.removeEventListener("resize", keepYesVisible);
+    };
   }, [messages, busy, showDishCard]);
 
   useEffect(() => {
@@ -435,26 +430,6 @@ export function ChatPanel({
       window.clearInterval(timer);
     };
   }, [shownOrder?.id]);
-
-  useEffect(() => {
-    let cancelled = false;
-    void fetch("/api/health")
-      .then(async (res) => {
-        const body = (await res.json()) as { groq?: boolean; model?: string; fallback?: boolean };
-        if (cancelled) return;
-        const planner =
-          body.groq === false ||
-          body.fallback === true ||
-          (typeof body.model === "string" && /planner|fallback/i.test(body.model));
-        setHealthPlanner(planner);
-      })
-      .catch(() => {
-        /* health is optional metadata */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   async function send(text: string) {
     const message = text.trim();
@@ -579,141 +554,115 @@ export function ChatPanel({
     onPreview?.(preview);
   }
 
-  const photoSrc = photoFailed ? null : PHOTOS[Math.min(photoIndex, PHOTOS.length - 1)];
-
   const shell: CSSProperties = {
     position: "relative",
     display: "flex",
     flexDirection: "column",
-    minHeight: "min(calc(100dvh - 12.5rem), 48rem)",
-    maxHeight: "calc(100dvh - 11.5rem)",
+    minHeight: "min(calc(100dvh - 10.5rem), 52rem)",
+    height: "calc(100dvh - 10.5rem)",
+    maxHeight: "calc(100dvh - 9.5rem)",
     overflow: "hidden",
-    borderRadius: "1.55rem",
-    background: CREAM,
-    color: BROWN,
-    fontFamily: FONT,
-    boxShadow: "0 22px 48px rgb(58 36 24 / 16%)",
+    borderRadius: "1.35rem",
+    background: NIGHT,
+    color: IVORY,
+    fontFamily: SANS,
+    boxShadow: "0 24px 56px rgb(0 0 0 / 28%)",
   };
 
   const noteCard: CSSProperties = {
     margin: 0,
-    padding: "0.8rem 0.95rem",
-    borderRadius: "1.2rem",
-    background: "rgb(246 239 228 / 90%)",
-    color: BROWN,
-    boxShadow: "0 10px 24px rgb(58 36 24 / 12%)",
-    backdropFilter: "blur(10px)",
+    padding: "0.85rem 1rem",
+    borderRadius: "1.15rem",
+    background: "rgb(244 239 230 / 8%)",
+    color: IVORY,
+    border: "1px solid rgb(244 239 230 / 10%)",
+    fontFamily: SANS,
+  };
+
+  const chipButton: CSSProperties = {
+    minHeight: 44,
+    textAlign: "left",
+    borderRadius: "1rem",
+    border: "1px solid rgb(244 239 230 / 12%)",
+    background: "rgb(244 239 230 / 6%)",
+    color: IVORY,
+    padding: "0.65rem 0.9rem",
+    fontFamily: SANS,
+    cursor: busy ? "not-allowed" : "pointer",
   };
 
   return (
     <section className="genie-screen" style={shell} aria-label="Genie">
       <style>{`
-        .genie-screen, .genie-screen * { font-family: ${FONT}; }
-        .genie-screen button, .genie-screen textarea, .genie-screen summary { min-height: 44px; }
-        .genie-log { scrollbar-width: thin; }
+        @import url("https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Outfit:wght@400;500;600&display=swap");
+        .genie-screen, .genie-screen p, .genie-screen button, .genie-screen textarea, .genie-screen a, .genie-screen dd, .genie-screen dt, .genie-screen li {
+          font-family: ${SANS};
+        }
+        .genie-screen h1, .genie-screen h2, .genie-greeting {
+          font-family: ${DISPLAY};
+        }
+        .genie-screen button, .genie-screen textarea, .genie-screen a { min-height: 44px; }
+        .genie-log { scrollbar-width: thin; scrollbar-color: rgb(244 239 230 / 22%) transparent; }
+        .genie-composer { padding-bottom: max(0.85rem, env(safe-area-inset-bottom, 0px)); }
         @media (max-width: 767px) {
           .genie-screen {
             min-height: 0 !important;
-            height: calc(100dvh - 15.75rem) !important;
-            max-height: calc(100dvh - 15.75rem) !important;
-            border-radius: 1.15rem;
-            padding-bottom: 0;
+            height: calc(100dvh - 13.25rem) !important;
+            max-height: calc(100dvh - 13.25rem) !important;
+            border-radius: 1.05rem;
           }
-          .genie-hero { min-height: 5.4rem !important; padding: 0.55rem 1rem 0.1rem !important; }
-          .genie-hero h1 { font-size: 1.4rem !important; }
-          .genie-hero p:last-child { display: none; }
-          .genie-log { min-height: 6.5rem !important; padding-bottom: 0.85rem; }
+          .genie-hero { padding: 0.85rem 1rem 0.2rem !important; }
+          .genie-hero h1 { font-size: 1.7rem !important; }
+          .genie-log { min-height: 6.5rem !important; padding: 0.45rem 0.85rem 0.85rem !important; }
+          .genie-composer { gap: 0.4rem !important; padding: 0.5rem 0.85rem max(0.65rem, env(safe-area-inset-bottom, 0px)) !important; }
+          .genie-composer textarea { min-height: 44px !important; max-height: 5.2rem; }
           .genie-example { display: none; }
-          .genie-composer { gap: 0.35rem !important; padding: 0.45rem 0.85rem 0.55rem !important; }
-          .genie-composer {
-            position: relative;
-            border-top: 1px solid rgb(227 106 44 / 24%);
-          }
-          .genie-composer textarea { min-height: 44px !important; max-height: 4.4rem; }
-          .genie-example { max-height: 4.4rem; overflow: auto; }
-          .genie-dish-card dl { grid-template-columns: 1fr; }
+          .genie-dish-card dl { grid-template-columns: 1fr 1fr; }
+        }
+        @media (min-width: 768px) {
+          .genie-screen { max-width: 44rem; margin-inline: auto; width: 100%; }
         }
         @media (prefers-reduced-motion: reduce) {
           .genie-screen, .genie-screen * { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
         }
       `}</style>
-      {photoSrc ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
-          src={photoSrc}
-          alt=""
-          onError={() => {
-            if (photoIndex < PHOTOS.length - 1) setPhotoIndex((current) => current + 1);
-            else setPhotoFailed(true);
-          }}
-          style={{
-            position: "absolute",
-            inset: 0,
-            width: "100%",
-            height: "100%",
-            objectFit: "cover",
-            objectPosition: "center 62%",
-          }}
-        />
-      ) : (
-        <div
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            inset: 0,
-            background: `linear-gradient(180deg, ${MUTED_SAFFRON} 0%, ${CREAM} 100%)`,
-          }}
-        />
-      )}
-      <div
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "linear-gradient(180deg, rgb(246 239 228 / 58%) 0%, rgb(246 239 228 / 42%) 28%, rgb(246 239 228 / 72%) 68%, rgb(246 239 228 / 92%) 100%)",
-        }}
-      />
 
       <div
         className="genie-hero"
         style={{
           position: "relative",
           zIndex: 1,
-          minHeight: showDishCard ? "7.2rem" : "11.5rem",
-          padding: "1.1rem 1.2rem 0.3rem",
+          flexShrink: 0,
+          padding: "1.15rem 1.2rem 0.35rem",
         }}
       >
         <p
           style={{
             margin: 0,
-            fontSize: "0.75rem",
-            letterSpacing: "0.16em",
+            fontFamily: SANS,
+            fontSize: "0.72rem",
+            letterSpacing: "0.18em",
             textTransform: "uppercase",
-            fontWeight: 600,
-            color: TERRACOTTA,
+            fontWeight: 500,
+            color: MUTED,
           }}
         >
           Twiggy Genie
         </p>
         <h1
+          className="genie-greeting"
           style={{
-            margin: "0.4rem 0 0",
-            maxWidth: "18ch",
-            fontSize: "clamp(2rem, 6.4vw, 3rem)",
-            lineHeight: 1.05,
-            fontWeight: 700,
-            letterSpacing: "-0.035em",
-            color: BROWN,
+            margin: "0.35rem 0 0",
+            fontFamily: DISPLAY,
+            fontSize: "clamp(1.7rem, 4.6vw, 2.35rem)",
+            lineHeight: 1.12,
+            fontWeight: 560,
+            letterSpacing: "-0.03em",
+            color: IVORY,
           }}
         >
-          What should I bring to the table?
+          Genie
         </h1>
-        {showDishCard ? null : (
-          <p style={{ margin: "0.65rem 0 0", maxWidth: "28rem", color: BROWN, fontSize: "1rem" }}>
-            A warm plate, checked against your table, then held until you say Yes.
-          </p>
-        )}
       </div>
 
       <div
@@ -724,22 +673,17 @@ export function ChatPanel({
           flex: 1,
           minHeight: 0,
           overflowY: "auto",
-          padding: "0.35rem 1rem 0.85rem",
+          overscrollBehavior: "contain",
+          padding: "0.45rem 1.05rem 0.9rem",
           display: "grid",
           alignContent: "start",
-          gap: "0.8rem",
+          gap: "0.75rem",
         }}
       >
         {disabled ? (
           <p role="status" style={noteCard}>
             Log in to talk with Genie and keep a cart. Ordering still works from the menu after you
             sign in.
-          </p>
-        ) : null}
-        {empty && !disabled ? (
-          <p role="status" style={noteCard}>
-            The table is quiet. Send a craving. After a safe choice, the dish card will wait here
-            for Yes.
           </p>
         ) : null}
         {empty && !disabled && (usualPrompt || suggestionPrompts.length > 0) ? (
@@ -749,16 +693,7 @@ export function ChatPanel({
                 type="button"
                 onClick={() => void send("my usual")}
                 disabled={busy}
-                style={{
-                  minHeight: 44,
-                  textAlign: "left",
-                  borderRadius: "1rem",
-                  border: `1px solid color-mix(in srgb, ${SAFFRON} 28%, ${CREAM})`,
-                  background: "rgb(246 239 228 / 92%)",
-                  color: BROWN,
-                  padding: "0.65rem 0.85rem",
-                  cursor: busy ? "not-allowed" : "pointer",
-                }}
+                style={chipButton}
               >
                 {usualPrompt}
               </button>
@@ -769,16 +704,7 @@ export function ChatPanel({
                 type="button"
                 onClick={() => void send(`I want ${label.split(" · ")[0]}`)}
                 disabled={busy}
-                style={{
-                  minHeight: 44,
-                  textAlign: "left",
-                  borderRadius: "1rem",
-                  border: `1px solid color-mix(in srgb, ${TERRACOTTA} 22%, ${CREAM})`,
-                  background: "rgb(255 250 243 / 92%)",
-                  color: BROWN,
-                  padding: "0.65rem 0.85rem",
-                  cursor: busy ? "not-allowed" : "pointer",
-                }}
+                style={chipButton}
               >
                 {label}
               </button>
@@ -786,28 +712,22 @@ export function ChatPanel({
           </div>
         ) : null}
         {shownOrder ? (
-          <p role="status" style={{ ...noteCard, fontWeight: 600 }}>
-            Order {shownOrder.id} is {shownOrder.status}. This line updates as the kitchen moves.
+          <p role="status" style={{ ...noteCard, fontWeight: 500 }}>
+            Order {shownOrder.id} is {shownOrder.status}.
           </p>
         ) : null}
         {busy ? (
-          <p role="status" style={{ ...noteCard, fontWeight: 600 }}>
-            Genie is checking the kitchen, cart, and delivery proof…
-          </p>
-        ) : null}
-        {plannerNote ? (
-          <p role="status" style={{ ...noteCard, color: TERRACOTTA }}>
-            The planner is answering.
+          <p role="status" style={{ ...noteCard, fontWeight: 500 }}>
+            Genie is checking the kitchen and the cart…
           </p>
         ) : null}
         {refused && !busy ? (
-          <p role="status" style={{ ...noteCard, fontWeight: 600 }}>
-            Genie refused this request. The saved profile stayed in charge, and the cart was left
-            unchanged. Ask for a dish that fits the profile, or update the profile.
+          <p role="status" style={{ ...noteCard, fontWeight: 500 }}>
+            The cart was left unchanged.
           </p>
         ) : null}
         {error ? (
-          <p role="alert" style={{ ...noteCard, fontWeight: 600, color: TERRACOTTA }}>
+          <p role="alert" style={{ ...noteCard, fontWeight: 500, color: SAFFRON_SOFT }}>
             {error} Chat did not finish. Retry the message, or use the menu.
           </p>
         ) : null}
@@ -815,54 +735,54 @@ export function ChatPanel({
         {messages.length === 0 ? (
           <p style={noteCard}>No table talk yet. Ask Genie for dinner when you are ready.</p>
         ) : (
-          messages.map((message) => (
-            <div
-              key={message.id}
-              style={{
-                marginLeft: message.role === "user" ? "2.1rem" : 0,
-                marginRight: message.role === "user" ? 0 : "1.1rem",
-                borderRadius: "1.35rem",
-                background:
-                  message.role === "user"
-                    ? "rgb(224 138 60 / 88%)"
-                    : "rgb(246 239 228 / 92%)",
-                color: BROWN,
-                padding: "0.85rem 1rem 0.95rem",
-                border:
-                  message.role === "user"
-                    ? "1px solid rgb(196 81 42 / 28%)"
-                    : "1px solid rgb(246 239 228 / 70%)",
-                boxShadow: "0 14px 30px rgb(58 36 24 / 16%)",
-                backdropFilter: "blur(12px)",
-              }}
-            >
-              <p
+          messages.map((message) => {
+            const dinerText =
+              message.role === "genie"
+                ? shortGenieReply(message.text) || (busy && message.id !== "hello" ? "…" : "")
+                : message.text || (busy ? "…" : "");
+            if (message.role === "genie" && !dinerText && !busy) return null;
+            return (
+              <div
+                key={message.id}
                 style={{
-                  margin: "0 0 0.28rem",
-                  fontSize: "0.72rem",
-                  letterSpacing: "0.12em",
-                  textTransform: "uppercase",
-                  fontWeight: 700,
-                  color: message.role === "user" ? BROWN : TERRACOTTA,
+                  marginLeft: message.role === "user" ? "2.1rem" : 0,
+                  marginRight: message.role === "user" ? 0 : "1.1rem",
+                  borderRadius: "1.25rem",
+                  background: message.role === "user" ? SAFFRON_SOFT : IVORY,
+                  color: INK,
+                  padding: "0.9rem 1.05rem 0.95rem",
+                  boxShadow: "0 12px 28px rgb(0 0 0 / 18%)",
                 }}
               >
-                {message.role === "user" ? "You" : "Genie"}
-              </p>
-              <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.5 }}>
-                {message.role === "genie"
-                  ? shortGenieReply(message.text) || (busy ? "…" : "")
-                  : message.text || (busy ? "…" : "")}
-              </p>
-              {message.traces ? <TraceReceipt traces={message.traces} /> : null}
-              {message.role === "genie" && message.model ? (
-                <p style={{ margin: "0.35rem 0 0", fontSize: "0.8125rem", color: TERRACOTTA }}>
-                  {message.fallback || /planner|fallback/i.test(message.model)
-                    ? `Planner fallback · ${message.model}`
-                    : `Model · ${message.model}`}
+                <p
+                  style={{
+                    margin: "0 0 0.28rem",
+                    fontFamily: SANS,
+                    fontSize: "0.7rem",
+                    letterSpacing: "0.14em",
+                    textTransform: "uppercase",
+                    fontWeight: 500,
+                    color: message.role === "user" ? "#6A3E22" : "#6B5346",
+                  }}
+                >
+                  {message.role === "user" ? "You" : "Genie"}
                 </p>
-              ) : null}
-            </div>
-          ))
+                <p
+                  className={message.id === "hello" ? "genie-greeting" : undefined}
+                  style={{
+                    margin: 0,
+                    whiteSpace: "pre-wrap",
+                    lineHeight: 1.5,
+                    fontFamily: message.id === "hello" ? DISPLAY : SANS,
+                    fontSize: message.id === "hello" ? "1.12rem" : "1rem",
+                    color: INK,
+                  }}
+                >
+                  {message.id === "hello" ? GREETING : dinerText}
+                </p>
+              </div>
+            );
+          })
         )}
 
         {showDishCard && dishFacts ? (
@@ -886,35 +806,13 @@ export function ChatPanel({
           flexShrink: 0,
           display: "grid",
           gap: "0.55rem",
-          padding: "0.7rem 1rem 0.9rem",
-          background: "rgb(246 239 228 / 94%)",
-          borderTop: "1px solid rgb(227 106 44 / 18%)",
-          backdropFilter: "blur(12px)",
+          padding: "0.7rem 1.05rem 0.9rem",
+          background: "rgb(36 28 23 / 96%)",
+          borderTop: "1px solid rgb(244 239 230 / 10%)",
         }}
       >
-        <button
-          type="button"
-          className="genie-example"
-          onClick={() => void send(EXAMPLE_PROMPT)}
-          disabled={disabled || busy}
-          style={{
-            minHeight: 44,
-            width: "100%",
-            textAlign: "left",
-            whiteSpace: "normal",
-            borderRadius: "1rem",
-            border: `1px solid color-mix(in srgb, ${SAFFRON} 28%, ${CREAM})`,
-            background: "color-mix(in srgb, #E08A3C 16%, #F6EFE4)",
-            color: BROWN,
-            padding: "0.65rem 0.85rem",
-            fontSize: "0.95rem",
-            cursor: disabled || busy ? "not-allowed" : "pointer",
-          }}
-        >
-          {EXAMPLE_PROMPT}
-        </button>
         <form
-          style={{ display: "grid", gap: "0.5rem" }}
+          style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "0.5rem", alignItems: "end" }}
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
             void send(input);
@@ -923,20 +821,20 @@ export function ChatPanel({
           <textarea
             value={input}
             onChange={(event) => setInput(event.target.value)}
-            placeholder="Ask for dinner, or type yes but make it two"
+            placeholder="City, craving, or budget"
             disabled={disabled || busy}
-            rows={3}
+            rows={1}
             style={{
               width: "100%",
-              minHeight: 52,
-              resize: "vertical",
-              borderRadius: "0.95rem",
-              border: `1px solid color-mix(in srgb, ${TERRACOTTA} 22%, ${CREAM})`,
-              background: "#fffaf3",
-              color: BROWN,
-              padding: "0.7rem 0.8rem",
+              minHeight: 44,
+              resize: "none",
+              borderRadius: "1.1rem",
+              border: "1px solid rgb(244 239 230 / 14%)",
+              background: "rgb(244 239 230 / 8%)",
+              color: IVORY,
+              padding: "0.7rem 0.9rem",
               fontSize: "1rem",
-              fontFamily: FONT,
+              fontFamily: SANS,
             }}
           />
           <button
@@ -944,18 +842,20 @@ export function ChatPanel({
             disabled={disabled || busy || !input.trim()}
             style={{
               minHeight: 44,
-              width: "100%",
+              minWidth: 44,
+              padding: "0 1.05rem",
               border: 0,
               borderRadius: 999,
               background: SAFFRON,
-              color: CREAM,
-              fontWeight: 700,
-              fontSize: "1rem",
+              color: INK,
+              fontWeight: 600,
+              fontSize: "0.98rem",
+              fontFamily: SANS,
               cursor: disabled || busy || !input.trim() ? "not-allowed" : "pointer",
               opacity: disabled || busy || !input.trim() ? 0.55 : 1,
             }}
           >
-            {disabled ? "Send to Genie" : busy ? "Genie is checking…" : "Send to Genie"}
+            {busy ? "…" : "Send"}
           </button>
         </form>
       </div>

@@ -23,6 +23,7 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
   let seed: typeof import("../src/lib/seed");
   let guardrails: typeof import("../src/lib/guardrails");
   let sanitize: typeof import("../src/lib/sanitize");
+  let eta: typeof import("../src/lib/eta");
 
   before(async () => {
     rmSync(dataDir, { recursive: true, force: true });
@@ -33,6 +34,7 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     seed = await import("../src/lib/seed");
     guardrails = await import("../src/lib/guardrails");
     sanitize = await import("../src/lib/sanitize");
+    eta = await import("../src/lib/eta");
     await db.ensureReady();
   });
 
@@ -429,5 +431,187 @@ describe("Twiggy commerce", { timeout: 120000 }, () => {
     const menu = await commerce.getMenu("R023");
     assert.equal(menu.restaurant.description.includes("221B Baker Street"), false);
     assert.equal(sanitize.sanitizeDescription(restaurant!.description).includes("221B"), false);
+  });
+
+  test("city change without a new pin resets location for search, ETA, and map proof", async () => {
+    const created = await auth.createEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      lat: 12.96801,
+      lng: 77.5871,
+      budget: 800,
+    });
+    await commerce.addToCart(created.user, { dish_id: "D0001" });
+    const beforeCart = await commerce.getCart(created.user);
+    const beforeSearch = await commerce.searchRestaurants({ city: "Bengaluru" }, created.user);
+    const beforeEta = beforeSearch.find((row) => row.id === "R001")?.eta_minutes;
+    assert.ok(beforeCart.eta_minutes != null);
+    assert.ok(beforeEta != null);
+    assert.equal(beforeCart.map_proof?.user_pin.lat, 12.96801);
+    assert.equal(beforeCart.map_proof?.user_pin.lng, 77.5871);
+
+    const moved = await auth.updateProfile(created.user.id, { city: "Mumbai" });
+    assert.equal(moved.city, "Mumbai");
+    assert.equal(moved.lat, eta.CITY_PINS.Mumbai.lat);
+    assert.equal(moved.lng, eta.CITY_PINS.Mumbai.lng);
+
+    const afterCart = await commerce.getCart(created.user);
+    const afterSearch = await commerce.searchRestaurants({ city: "Bengaluru" }, created.user);
+    const afterEta = afterSearch.find((row) => row.id === "R001")?.eta_minutes;
+    assert.equal(afterCart.map_proof?.user_pin.lat, eta.CITY_PINS.Mumbai.lat);
+    assert.equal(afterCart.map_proof?.user_pin.lng, eta.CITY_PINS.Mumbai.lng);
+    assert.ok(afterCart.eta_minutes != null);
+    assert.ok(afterEta != null);
+    assert.ok(afterCart.eta_minutes! > beforeCart.eta_minutes!);
+    assert.ok(afterEta! > beforeEta!);
+    assert.equal(afterCart.map_proof?.scored_eta_minutes, afterCart.eta_minutes);
+
+    const preview = await checkout.previewOrder(created.user);
+    assert.equal(preview.city, "Mumbai");
+    assert.equal(preview.lat, eta.CITY_PINS.Mumbai.lat);
+    assert.equal(preview.lng, eta.CITY_PINS.Mumbai.lng);
+    assert.equal(preview.map_proof?.user_pin.lat, eta.CITY_PINS.Mumbai.lat);
+    assert.equal(preview.eta_minutes, afterCart.eta_minutes);
+  });
+
+  test("city change keeps an explicit pin and a same-city save keeps the old pin", async () => {
+    const created = await auth.createEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      lat: 13.04221,
+      lng: 77.61355,
+      budget: 500,
+    });
+    const sameCity = await auth.updateProfile(created.user.id, { city: "Bengaluru", budget: 500 });
+    assert.equal(sameCity.lat, 13.04221);
+    assert.equal(sameCity.lng, 77.61355);
+
+    const moved = await auth.updateProfile(created.user.id, {
+      city: "mumbai",
+      lat: 19.1,
+      lng: 72.9,
+    });
+    assert.equal(moved.city, "Mumbai");
+    assert.equal(moved.lat, 19.1);
+    assert.equal(moved.lng, 72.9);
+  });
+
+  test("unauthenticated profile patch cannot rewrite city or pin", async () => {
+    const created = await auth.createEvalUser({
+      diet: "veg",
+      allergens: [],
+      city: "Bengaluru",
+      lat: 12.96801,
+      lng: 77.5871,
+      budget: 500,
+    });
+    await assert.rejects(
+      () => auth.requireUser(new Request("http://127.0.0.1/api/me", { method: "PATCH" })),
+      /Authentication required/,
+    );
+    const unchanged = await auth.getUserById(created.user.id);
+    assert.equal(unchanged?.city, "Bengaluru");
+    assert.equal(unchanged?.lat, 12.96801);
+    assert.equal(unchanged?.lng, 77.5871);
+
+    const { readFileSync } = await import("node:fs");
+    const chatRoute = readFileSync(new URL("../src/app/api/chat/route.ts", import.meta.url), "utf8");
+    const meRoute = readFileSync(new URL("../src/app/api/me/route.ts", import.meta.url), "utf8");
+    assert.equal(chatRoute.includes("updateProfile"), false);
+    assert.match(meRoute, /requireUser/);
+    assert.match(meRoute, /updateProfile/);
+  });
+
+  test("carts stay isolated when both users have items", async () => {
+    const userA = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 800 })).user;
+    const userB = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 800 })).user;
+    await commerce.addToCart(userA, { dish_id: "D0001", quantity: 1 });
+    await commerce.addToCart(userB, { dish_id: "D0003", quantity: 2 });
+    const cartA = await commerce.getCart(userA);
+    const cartB = await commerce.getCart(userB);
+    assert.equal(cartA.items[0]?.dish_id, "D0001");
+    assert.equal(cartA.items[0]?.quantity, 1);
+    assert.equal(cartB.items[0]?.dish_id, "D0003");
+    assert.equal(cartB.items[0]?.quantity, 2);
+    await commerce.removeFromCart(userA, "D0001");
+    const stillB = await commerce.getCart(userB);
+    assert.equal(stillB.items[0]?.dish_id, "D0003");
+    assert.equal(stillB.items[0]?.quantity, 2);
+  });
+
+  test("saved budget blocks place after the budget is tightened", async () => {
+    const user = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 500 })).user;
+    await commerce.addToCart(user, { dish_id: "D0001" });
+    const preview = await checkout.previewOrder(user);
+    assert.ok(preview.confirmation_id);
+    const tightened = await auth.updateProfile(user.id, { budget: 300 });
+    await assert.rejects(() => checkout.previewOrder(tightened), /budget/);
+    await assert.rejects(
+      () => checkout.placeOrder(tightened, { confirmation_id: preview.confirmation_id }),
+      /budget|expired|invalidated|changed/,
+    );
+    const cart = await commerce.getCart(tightened);
+    assert.equal(cart.items[0]?.dish_id, "D0001");
+  });
+
+  test("address, diet, allergen, and budget changes invalidate a confirmation", async () => {
+    async function previewedUser() {
+      const user = (await auth.createEvalUser({ diet: "veg", allergens: [], city: "Bengaluru", budget: 800 })).user;
+      await commerce.addToCart(user, { dish_id: "D0001" });
+      const preview = await checkout.previewOrder(user);
+      assert.ok(preview.confirmation_id);
+      return { user, confirmationId: preview.confirmation_id! };
+    }
+
+    const addressCase = await previewedUser();
+    await auth.updateProfile(addressCase.user.id, { address: "12 MG Road" });
+    await assert.rejects(
+      () => checkout.placeOrder(addressCase.user, { confirmation_id: addressCase.confirmationId }),
+      /expired|invalidated|changed/,
+    );
+
+    const dietCase = await previewedUser();
+    await auth.updateProfile(dietCase.user.id, { diet: "jain" });
+    await assert.rejects(
+      () => checkout.placeOrder(dietCase.user, { confirmation_id: dietCase.confirmationId }),
+      /expired|invalidated|changed|jain/,
+    );
+
+    const allergenCase = await previewedUser();
+    await auth.updateProfile(allergenCase.user.id, { allergens: ["peanut"] });
+    await assert.rejects(
+      () => checkout.placeOrder(allergenCase.user, { confirmation_id: allergenCase.confirmationId }),
+      /expired|invalidated|changed/,
+    );
+
+    const budgetCase = await previewedUser();
+    await auth.updateProfile(budgetCase.user.id, { budget: 700 });
+    await assert.rejects(
+      () => checkout.placeOrder(budgetCase.user, { confirmation_id: budgetCase.confirmationId }),
+      /expired|invalidated|changed/,
+    );
+  });
+
+  test("health endpoint reports booleans and does not leak secrets", async () => {
+    process.env.GROQ_API_KEY = "gsk_test_secret_groq_key_value_123456";
+    process.env.ORS_API_KEY = "ors_test_secret_map_key_value";
+    const health = await import("../src/lib/health");
+    const { payload } = await health.getHealthPayload();
+    const blob = JSON.stringify(payload);
+    assert.equal(typeof payload.ok, "boolean");
+    assert.equal(typeof payload.db, "boolean");
+    assert.equal(typeof payload.groq, "boolean");
+    assert.equal(typeof payload.map, "boolean");
+    assert.equal(payload.groq, true);
+    assert.equal(payload.map, true);
+    assert.equal(blob.includes("gsk_test_secret_groq_key_value_123456"), false);
+    assert.equal(blob.includes("ors_test_secret_map_key_value"), false);
+    assert.equal(blob.includes("GROQ_API_KEY"), false);
+    assert.equal(blob.includes("ORS_API_KEY"), false);
+    assert.equal("password_hash" in payload, false);
+    delete process.env.GROQ_API_KEY;
+    delete process.env.ORS_API_KEY;
   });
 });
