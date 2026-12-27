@@ -8,6 +8,9 @@ import {
   normalizeRestaurants,
 } from "@/components/genie/api";
 import type { CartState, Dish, OrderState, Restaurant, UserProfile } from "@/components/genie/types";
+import { GroupCartStrip } from "@/components/group-cart-strip";
+import { GroupOrder } from "@/components/group-order";
+import { HomeBonusRow } from "@/components/home-bonus-row";
 
 const STONE = "#16110E";
 const STONE_RAISE = "#221A16";
@@ -210,6 +213,7 @@ export function HomeScreen({
   onOpenGenie,
   onOpenCart,
   onTrack,
+  onOpenVoice,
 }: {
   user: UserProfile;
   cart: CartState;
@@ -218,11 +222,15 @@ export function HomeScreen({
   onOpenGenie: () => void;
   onOpenCart: () => void;
   onTrack: () => void;
+  onOpenVoice?: () => void;
 }) {
   const greeting = useSyncExternalStore(subscribeToClock, localGreeting, serverGreeting);
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [groupOpen, setGroupOpen] = useState(false);
+  const [groupCode, setGroupCode] = useState<string | null>(null);
+  const [groupTick, setGroupTick] = useState(0);
   const [result, setResult] = useState<{
     key: string;
     dishes: HomeDish[];
@@ -518,6 +526,32 @@ export function HomeScreen({
             ) : null}
           </div>
         </div>
+
+        <HomeBonusRow
+          onOpenGenie={onOpenGenie}
+          onOpenVoice={onOpenVoice}
+          onOpenGroup={() => setGroupOpen(true)}
+          onPickSuggestion={() => onOpenGenie()}
+        />
+
+        <GroupCartStrip
+          key={groupTick}
+          onOpen={(code) => {
+            setGroupCode(code);
+            setGroupOpen(true);
+          }}
+        />
+
+        {groupOpen ? (
+          <GroupOrder
+            code={groupCode}
+            user={user}
+            onClose={() => {
+              setGroupOpen(false);
+              setGroupTick((value) => value + 1);
+            }}
+          />
+        ) : null}
 
         <div>
           <div className="tg-home-rail-head" style={{ marginBottom: 14 }}>

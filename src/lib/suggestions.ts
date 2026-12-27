@@ -1,9 +1,9 @@
 import { getMenu, searchRestaurants } from "./commerce";
-import { cityDefaultPin } from "./eta";
+import { canonicalCity, cityDefaultPin } from "./eta";
 import { dishAllowed } from "./guardrails";
 import type { UserProfile } from "./types";
 
-export type MealSlot = "breakfast" | "lunch" | "snack" | "dinner" | "late night";
+export type MealSlot = "breakfast" | "lunch" | "evening" | "late night";
 
 export type Suggestion = {
   dish_id: string;
@@ -25,25 +25,42 @@ export type SuggestionSet = {
 const SLOT_WORDS: Record<MealSlot, RegExp> = {
   breakfast: /\b(idli|dosa|poha|upma|uttapam|pongal|paratha)\b/i,
   lunch: /\b(thali|biryani|rice|meal|curry|roti)\b/i,
-  snack: /\b(chaat|pani puri|sandwich|pakora|samosa|bhel)\b/i,
-  dinner: /\b(curry|biryani|roti|naan|thali|paneer|dal)\b/i,
+  evening: /\b(chaat|pani puri|sandwich|pakora|samosa|bhel|curry|biryani|roti|naan|thali|paneer|dal)\b/i,
   "late night": /\b(dosa|maggi|roll|fried rice|noodle)\b/i,
 };
 
-export function istHour(now = new Date()): number {
+const CITY_TIMEZONES: Record<string, string> = {
+  Bengaluru: "Asia/Kolkata",
+  Mumbai: "Asia/Kolkata",
+  Delhi: "Asia/Kolkata",
+  Hyderabad: "Asia/Kolkata",
+  Chennai: "Asia/Kolkata",
+  Pune: "Asia/Kolkata",
+};
+
+export function cityTimeZone(city?: string | null): string {
+  const canonical = canonicalCity(city);
+  if (canonical && CITY_TIMEZONES[canonical]) return CITY_TIMEZONES[canonical];
+  return "Asia/Kolkata";
+}
+
+export function cityHour(city: string | null | undefined, now = new Date()): number {
   const hour = new Intl.DateTimeFormat("en-GB", {
     hour: "numeric",
     hourCycle: "h23",
-    timeZone: "Asia/Kolkata",
+    timeZone: cityTimeZone(city),
   }).format(now);
   return Number(hour);
+}
+
+export function istHour(now = new Date()): number {
+  return cityHour(null, now);
 }
 
 export function mealSlot(hour: number): MealSlot {
   if (hour >= 5 && hour < 11) return "breakfast";
   if (hour >= 11 && hour < 16) return "lunch";
-  if (hour >= 16 && hour < 19) return "snack";
-  if (hour >= 19 && hour < 23) return "dinner";
+  if (hour >= 16 && hour < 23) return "evening";
   return "late night";
 }
 
@@ -87,7 +104,7 @@ function weatherBoost(dish: { name: string }, weather: SuggestionSet["weather"])
 }
 
 export async function suggestDishes(user: UserProfile, now = new Date()): Promise<SuggestionSet> {
-  const hour = istHour(now);
+  const hour = cityHour(user.city, now);
   const slot = mealSlot(hour);
   const weather = await readWeather(user.city);
   const restaurants = await searchRestaurants(
