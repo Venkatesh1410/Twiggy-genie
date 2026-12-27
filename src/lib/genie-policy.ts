@@ -843,6 +843,7 @@ function isGenericDishPhrase(phrase: string): boolean {
   ) {
     return true;
   }
+  if (/^(dessert|desserts|sweet|sweets|meetha)$/.test(value)) return true;
   return /^(lunch|dinner|breakfast|food|meal|dish|vegetarian|veg|jain)$/.test(value);
 }
 

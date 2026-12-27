@@ -27,8 +27,8 @@ export function expandHinglish(text: string): string {
   value = value.replace(/\b(?:order\s+)?confirm\s+karo\b/gi, "preview the order");
   value = value.replace(/\border\s+confirm\b/gi, "preview the order");
 
-  value = value.replace(/\bkuch meetha(?: khana)?(?: hai)?\b/gi, "dessert");
-  value = value.replace(/\bmeetha(?: khana)?\b/gi, "dessert");
+  value = value.replace(/\bkuch meetha(?: khana)?(?: hai)?\b/gi, "something sweet");
+  value = value.replace(/\bmeetha(?: khana)?\b/gi, "something sweet");
   value = value.replace(/\bkuch teekha(?: khana)?\b/gi, "something spicy");
   value = value.replace(/\bkuch tikha(?: khana)?\b/gi, "something spicy");
   value = value.replace(/\bteekha\b/gi, "spicy");

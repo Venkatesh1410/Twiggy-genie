@@ -54,7 +54,7 @@ describe("Hinglish and voice", { timeout: 120000 }, () => {
   });
 
   test("expandHinglish maps required phrases into planner language", () => {
-    assert.match(hinglish.expandHinglish("kuch meetha"), /dessert/i);
+    assert.match(hinglish.expandHinglish("kuch meetha"), /sweet|dessert/i);
     assert.match(hinglish.expandHinglish("kuch teekha"), /spicy/i);
     assert.match(hinglish.expandHinglish("150 ke andar"), /under 150/i);
     assert.match(hinglish.expandHinglish("Jain khana"), /jain food/i);

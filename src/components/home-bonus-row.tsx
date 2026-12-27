@@ -154,6 +154,11 @@ export function HomeBonusRow({
 
       <div className="tg-bonus-suggest">
         <h2>Today&apos;s suggestion{suggestions?.slot ? ` · ${suggestions.slot}` : ""}</h2>
+        {!error && !suggestions ? (
+          <p role="status" style={{ margin: 0, color: MUTED, fontSize: 14 }}>
+            Finding dishes for this hour…
+          </p>
+        ) : null}
         {error ? (
           <p role="status" style={{ margin: 0, color: MUTED, fontSize: 14 }}>
             Suggestions are quiet right now. Ask Genie when you are ready.

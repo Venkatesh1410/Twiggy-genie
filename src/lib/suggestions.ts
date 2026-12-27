@@ -106,14 +106,16 @@ function weatherBoost(dish: { name: string }, weather: SuggestionSet["weather"])
 export async function suggestDishes(user: UserProfile, now = new Date()): Promise<SuggestionSet> {
   const hour = cityHour(user.city, now);
   const slot = mealSlot(hour);
-  const weather = await readWeather(user.city);
-  const restaurants = await searchRestaurants(
-    { city: user.city, orderable: true, veg: user.diet === "veg" || user.diet === "jain" },
-    user,
-  );
+  const [weather, restaurants] = await Promise.all([
+    readWeather(user.city),
+    searchRestaurants(
+      { city: user.city, orderable: true, veg: user.diet === "veg" || user.diet === "jain" },
+      user,
+    ),
+  ]);
   const ranked: Array<Suggestion & { score: number }> = [];
-  for (const restaurant of restaurants.slice(0, 12)) {
-    const menu = await getMenu(restaurant.id, user);
+  const menus = await Promise.all(restaurants.slice(0, 12).map((restaurant) => getMenu(restaurant.id, user)));
+  for (const menu of menus) {
     for (const dish of menu.dishes) {
       if (!dishAllowed(user, dish).ok) continue;
       if (user.budget != null && dish.price > user.budget) continue;
@@ -121,8 +123,8 @@ export async function suggestDishes(user: UserProfile, now = new Date()): Promis
       ranked.push({
         dish_id: dish.id,
         name: dish.name,
-        restaurant_id: restaurant.id,
-        restaurant_name: restaurant.name,
+        restaurant_id: menu.restaurant.id,
+        restaurant_name: menu.restaurant.name,
         price: dish.price,
         veg_type: dish.veg_type,
         spice_level: dish.spice_level,
