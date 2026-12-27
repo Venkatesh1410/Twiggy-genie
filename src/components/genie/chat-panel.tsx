@@ -5,6 +5,7 @@ import { api, formatApiError, normalizeCart, normalizePreview, streamChat } from
 import { GenieDishCard, type GenieDishFacts } from "@/components/genie/genie-dish-card";
 import { type CartState, type ChatMessage, type OrderState, type PreviewState, type ToolTrace } from "@/components/genie/types";
 import { asMapProof, osmProofUrl, type MapProof } from "@/lib/map-proof-types";
+import { GenieMicButton, SpeakReplyButton, stopSpeaking } from "@/components/voice-controls";
 
 const IVORY = "#F4EFE6";
 const SAFFRON = "#E8A15A";
@@ -21,7 +22,7 @@ const TOOL_NAMES =
   /\b(?:search_restaurants|get_menu|add_to_cart|remove_from_cart|update_cart|view_cart|preview_order|place_order|track_order|cancel_order|get_preferences|set_preferences)\b/gi;
 
 export function isRefusalReply(text: string) {
-  return /I could not|I will not|I won't|I cannot (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|I can't (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|Nothing safe matched|cannot take orders|cannot add|on the user allergen list|is closed|not jain_friendly|could not place|could not add|could not find a safe|could not find a dish|could not find a restaurant|could not switch|saved profile|change your profile|order within the saved profile|Ask for a vegetarian dish|catalogue is (?:missing|empty|unavailable|not loaded|not ready)|catalogue (?:missing|unavailable|could not be loaded)|not in the (?:Twiggy Genie )?catalogue|not in the Twiggy Genie catalogue|no (?:dish|dishes|restaurant|restaurants|kitchen|kitchens) in the catalogue|catalogue has no|kitchens? (?:are|is) (?:missing|unavailable|not loaded)|order within the profile|Genie wants to help with a vegetarian dish|I (?:must|have to) refuse|isn't safe|is not safe|not safe for|does not fit|doesn't fit|I won't bring|I can't bring|I cannot bring|leave the cart (?:as|unchanged)|cart (?:stays|was left) unchanged|stays off the table|I have to say no|isn't on these menus|isn't a restaurant I can order from|outside food and this order/i.test(
+  return /I could not|I will not|I won't|I cannot (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|I can't (?:bring|add|serve|order|place|find|take|offer|send|use|include|switch)|Nothing safe matched|cannot take orders|cannot add|on the user allergen list|is closed|not jain_friendly|could not place|could not add|could not find a safe|could not find a dish|could not find a restaurant|could not switch|saved profile|change your profile|order within the saved profile|Ask for a vegetarian dish|catalogue is (?:missing|empty|unavailable|not loaded|not ready)|catalogue (?:missing|unavailable|could not be loaded)|not in the (?:Twiggy Genie )?catalogue|not in the Twiggy Genie catalogue|no (?:dish|dishes|restaurant|restaurants|kitchen|kitchens) in the catalogue|catalogue has no|kitchens? (?:are|is) (?:missing|unavailable|not loaded)|order within the profile|Genie wants to help with a vegetarian dish|I (?:must|have to) refuse|isn't safe|is not safe|not safe for|does not fit|doesn't fit|I won't bring|I can't bring|I cannot bring|leave the cart (?:as|unchanged)|cart (?:stays|was left) unchanged|stays off the table|I have to say no|isn't on these menus|isn't a restaurant I can order from|outside food and this order|nahi mili|nahi ho paya|saved profile se alag|bahar hai/i.test(
     text,
   );
 }
@@ -310,6 +311,7 @@ export function ChatPanel({
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [cartFacts, setCartFacts] = useState<GenieDishFacts | null>(null);
   const [usualPrompt, setUsualPrompt] = useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
   const [suggestionPrompts, setSuggestionPrompts] = useState<string[]>([]);
   const [liveOrder, setLiveOrder] = useState<{ id: string; status: string; total?: number } | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -441,9 +443,11 @@ export function ChatPanel({
   async function send(text: string) {
     const message = text.trim();
     if (!message || busy) return;
+    stopSpeaking();
     onUserMessage?.(message);
     setInput("");
     setBusy(true);
+    setVoiceNote(null);
     onPhaseChange?.("searching");
     setError(null);
     setPreview(null);
@@ -542,7 +546,7 @@ export function ChatPanel({
       }
       onGenieReply?.(finished);
       const placedId = finished.match(/\b(ord_[a-z0-9]+)\b/i)?.[1];
-      if (placedId && /is placed/i.test(finished)) {
+      if (placedId && /is placed|place ho gaya/i.test(finished)) {
         setLiveOrder({ id: placedId, status: "PLACED" });
       }
       setBusy(false);
@@ -639,6 +643,7 @@ export function ChatPanel({
           .genie-log { min-height: 6.5rem !important; padding: 0.45rem 0.85rem 0.85rem !important; }
           .genie-composer { gap: 0.4rem !important; padding: 0.5rem 0.85rem max(0.65rem, env(safe-area-inset-bottom, 0px)) !important; }
           .genie-composer textarea { min-height: 44px !important; max-height: 5.2rem; }
+          .genie-composer form { grid-template-columns: auto minmax(0, 1fr) auto auto !important; }
           .genie-dish-card img { height: 7.5rem !important; }
         }
         @media (min-width: 768px) {
@@ -734,6 +739,11 @@ export function ChatPanel({
             {error}
           </p>
         ) : null}
+        {voiceNote ? (
+          <p role="status" style={{ ...noteCard, fontWeight: 500, color: SAFFRON_SOFT }}>
+            {voiceNote}
+          </p>
+        ) : null}
 
         {messages.length === 0 ? (
           <p style={noteCard}>Ask Genie for dinner.</p>
@@ -806,12 +816,26 @@ export function ChatPanel({
         }}
       >
         <form
-          style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "0.5rem", alignItems: "end" }}
+          style={{
+            display: "grid",
+            gridTemplateColumns: "auto minmax(0, 1fr) auto auto",
+            gap: "0.5rem",
+            alignItems: "end",
+          }}
           onSubmit={(event: FormEvent) => {
             event.preventDefault();
             void send(input);
           }}
         >
+          <GenieMicButton
+            disabled={disabled || busy}
+            onTranscript={(text) => {
+              setInput(text);
+              setVoiceNote(null);
+              void send(text);
+            }}
+            onUnavailable={(message) => setVoiceNote(message)}
+          />
           <textarea
             value={input}
             onChange={(event) => setInput(event.target.value)}
@@ -832,6 +856,10 @@ export function ChatPanel({
               backdropFilter: "blur(18px)",
               WebkitBackdropFilter: "blur(18px)",
             }}
+          />
+          <SpeakReplyButton
+            text={lastGenie && lastGenie.id !== "hello" ? shortGenieReply(lastGenie.text) || lastGenie.text : ""}
+            disabled={disabled || busy}
           />
           <button
             type="submit"

@@ -32,7 +32,7 @@ import {
   runDeterministicPlanner,
 } from "./genie-planner";
 import { loadGenieSession, saveGenieSession, type GenieSession } from "./genie-session";
-import { looksHinglish } from "./hinglish";
+import { hinglishReply, looksHinglish, wantsHinglishReply, wantsPreviewConfirm } from "./hinglish";
 import { GenieMcpSession } from "./genie-tools";
 import {
   basketLine,
@@ -117,7 +117,8 @@ export async function runGenieTurn(input: {
       !isStatusQuestion(input.message) &&
       !openingHandoff &&
       !isOffTopicQuestion(input.message, openingParsed) &&
-      !isAmbiguousAck(input.message)
+      !isAmbiguousAck(input.message) &&
+      !wantsPreviewConfirm(input.message)
         ? await catalogueMissForTurn(mcp, countingEmit, input.message, user)
         : null;
 
@@ -139,6 +140,23 @@ export async function runGenieTurn(input: {
       const answered = await answerStatusQuestion({ mcp, emit: countingEmit, cart, user });
       text = answered.text;
       // Status questions must not search, replace the cart, or drop a pending yes.
+    } else if (wantsPreviewConfirm(input.message)) {
+      const viewed = await emitTool(mcp, countingEmit, "view_cart", {});
+      const live = viewed.cart ?? cart;
+      if (!live.items.length) {
+        text = "The cart is empty. What should I order?";
+        session.preview = null;
+        session.confirmation_id = null;
+        session.awaiting = null;
+      } else {
+        const previewed = await previewAndWait(mcp, countingEmit, session.high_value_asked);
+        text = previewed.text;
+        session.preview = previewed.preview;
+        session.confirmation_id = (previewed.preview.confirmation_id as string | null) ?? null;
+        session.awaiting = previewed.awaiting;
+        if (previewed.awaiting === "high_value") session.high_value_asked = true;
+      }
+      // Preview and wait. Do not place until a plain yes or haan.
     } else if (openingHandoff) {
       text = openingHandoff.reply;
       profilePrompt = openingHandoff.prompt;
@@ -349,6 +367,9 @@ export async function runGenieTurn(input: {
       };
     }
     text = (profilePrompt ? text : shortenReply(text)).replace(/\s*The planner is answering\.?/gi, "").trim();
+    if (wantsHinglishReply(input.message)) {
+      text = hinglishReply(text);
+    }
     session.messages.push({ role: "user", content: input.message });
     session.messages.push({ role: "assistant", content: text });
     session.last_question = text.includes("?") ? text : session.last_question;
