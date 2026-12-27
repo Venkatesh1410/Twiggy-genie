@@ -1,13 +1,15 @@
 "use client";
 
-import { Rupee } from "@/components/genie/dish-meta";
+import { useEffect, useRef } from "react";
 import {
   DeliveryProof,
   DishPhoto,
   TicketFacts,
   TicketStyles,
   allergenLabel,
+  deliveryEtaMinutes,
   dietLabel,
+  rupeeLabel,
 } from "@/components/genie/delivery-proof";
 import type { CartItem, CartState } from "@/components/genie/types";
 
@@ -40,9 +42,37 @@ export function CartPanel({
   const quantity = cart.items.reduce((sum, item) => sum + item.quantity, 0);
   const empty = cart.items.length === 0;
   const showItems = !stale && !empty;
+  const eta = deliveryEtaMinutes(cart.map_proof, cart.eta);
+  const previewRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const revealPreview = () => {
+      const button = previewRef.current;
+      if (!button || button.disabled) return;
+      const nav = document.querySelector("nav.twiggy-nav-bar");
+      const limit =
+        nav instanceof HTMLElement && getComputedStyle(nav).display !== "none"
+          ? nav.getBoundingClientRect().top
+          : window.innerHeight;
+      const box = button.getBoundingClientRect();
+      if (box.bottom > limit - 8) {
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const delta = box.bottom - limit + 16;
+        const shell = button.closest(".twiggy-shell");
+        if (shell instanceof HTMLElement) {
+          shell.scrollBy({ top: delta, left: 0, behavior: reduce ? "auto" : "smooth" });
+        } else {
+          window.scrollBy({ top: delta, left: 0, behavior: reduce ? "auto" : "smooth" });
+        }
+      }
+    };
+    revealPreview();
+    const timer = window.setTimeout(revealPreview, 280);
+    return () => window.clearTimeout(timer);
+  }, [cart.items.length, cart.total, showItems]);
 
   return (
-    <section className="twiggy-ticket twiggy-panel">
+    <section className="twiggy-ticket twiggy-panel twiggy-cart-ticket">
       <TicketStyles />
       <div className="twiggy-ticket-head">
         <h2>Cart</h2>
@@ -61,7 +91,7 @@ export function CartPanel({
       ) : null}
 
       {stale ? (
-        <p className="twiggy-ticket-card" role="status" style={{ margin: 0 }}>
+        <p role="status" style={{ margin: 0 }}>
           Cart is out of date.
         </p>
       ) : null}
@@ -71,12 +101,12 @@ export function CartPanel({
           Loading cart…
         </p>
       ) : stale ? null : empty ? (
-        <div className="twiggy-ticket-card">
-          <p className="dish-name" style={{ margin: 0, fontSize: "1.25rem" }}>
+        <div>
+          <p className="dish-name" style={{ margin: 0, fontSize: "1.35rem" }}>
             The cart is empty
           </p>
           {refused ? (
-            <p className="twiggy-ticket-muted" style={{ margin: 0 }}>
+            <p className="twiggy-ticket-muted" style={{ margin: "0.4rem 0 0" }}>
               This request was refused.
             </p>
           ) : null}
@@ -89,7 +119,7 @@ export function CartPanel({
               const lineTotal =
                 typeof item.price === "number" ? item.price * item.quantity : item.price;
               return (
-                <li key={item.id} className="twiggy-ticket-card">
+                <li key={item.id}>
                   <div className="twiggy-ticket-row">
                     <DishPhoto name={item.name} size="md" />
                     <div className="twiggy-ticket-stack">
@@ -104,18 +134,11 @@ export function CartPanel({
                             </p>
                           ) : null}
                         </div>
-                        <p className="twiggy-ticket-price">
-                          <Rupee value={lineTotal} />
-                        </p>
+                        <p className="twiggy-ticket-price">{rupeeLabel(typeof lineTotal === "number" ? lineTotal : undefined)}</p>
                       </div>
                       <p style={{ margin: 0 }}>
                         Quantity {item.quantity}
-                        {typeof item.price === "number" ? (
-                          <>
-                            {" · "}
-                            <Rupee value={item.price} /> each
-                          </>
-                        ) : null}
+                        {typeof item.price === "number" ? ` · ${rupeeLabel(item.price)} each` : null}
                       </p>
                       <p className="twiggy-ticket-muted" style={{ margin: 0 }}>
                         {[diet, allergenLabel(item.allergens)].filter(Boolean).join(" · ")}
@@ -156,30 +179,32 @@ export function CartPanel({
             })}
           </ul>
 
-          <div className="twiggy-ticket-card">
-            <TicketFacts
-              proof={cart.map_proof}
-              fallbackEta={cart.eta}
-              quantity={quantity}
-              total={total}
-            />
-            <DeliveryProof proof={cart.map_proof} fallbackEta={cart.eta} compact showFacts={false} />
-          </div>
+          <TicketFacts
+            proof={cart.map_proof}
+            fallbackEta={cart.eta}
+            quantity={quantity}
+          />
+          <DeliveryProof proof={cart.map_proof} fallbackEta={cart.eta} compact showFacts={false} />
         </>
       )}
 
       <div className="twiggy-ticket-total">
         <span className="twiggy-ticket-muted">Total</span>
-        <strong>{stale ? "—" : <Rupee value={total} />}</strong>
+        <strong>{stale ? "—" : rupeeLabel(total)}</strong>
+      </div>
+      <div className="twiggy-ticket-total">
+        <span className="twiggy-ticket-muted">ETA</span>
+        <strong className="twiggy-ticket-eta">{stale ? "—" : typeof eta === "number" ? `${eta} min` : "Pending"}</strong>
       </div>
 
       <button
+        ref={previewRef}
         type="button"
-        className="twiggy-btn-primary"
+        className="twiggy-btn-primary twiggy-cart-preview"
         onClick={onPreview}
         disabled={busy || stale || loading || empty}
       >
-        {busy && showItems ? "Preparing preview…" : "Preview order"}
+        {busy && showItems ? "Preparing preview…" : "Preview"}
       </button>
     </section>
   );

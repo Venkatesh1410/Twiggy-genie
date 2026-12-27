@@ -1,11 +1,12 @@
 "use client";
 
-import { Rupee } from "@/components/genie/dish-meta";
 import {
   DeliveryProof,
   DishPhoto,
+  TicketFacts,
   TicketStyles,
   deliveryEtaMinutes,
+  rupeeLabel,
 } from "@/components/genie/delivery-proof";
 import type { OrderState } from "@/components/genie/types";
 
@@ -18,12 +19,7 @@ export function OrderPlaced({
 }) {
   const items = order.items ?? [];
   const eta = deliveryEtaMinutes(order.map_proof, order.eta);
-  const dishLabel =
-    items.length === 0
-      ? null
-      : items
-          .map((item) => (item.quantity > 1 ? `${item.quantity} × ${item.name}` : item.name))
-          .join(", ");
+  const quantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
     <section className="twiggy-ticket twiggy-panel twiggy-placed">
@@ -46,13 +42,11 @@ export function OrderPlaced({
       )}
 
       {items.length === 0 ? (
-        <p className="twiggy-ticket-card" style={{ margin: 0 }}>
-          Dishes will appear when the order loads.
-        </p>
+        <p style={{ margin: 0 }}>Dishes will appear when the order loads.</p>
       ) : (
         <ul className="twiggy-ticket-list">
           {items.map((item) => (
-            <li key={item.id} className="twiggy-ticket-card">
+            <li key={item.id}>
               <div className="twiggy-ticket-row twiggy-ticket-row-sm">
                 <DishPhoto name={item.name} size="sm" />
                 <div className="twiggy-ticket-split">
@@ -63,9 +57,7 @@ export function OrderPlaced({
                     <p style={{ margin: "0.25rem 0 0" }}>Quantity {item.quantity}</p>
                   </div>
                   <p className="twiggy-ticket-price">
-                    <Rupee
-                      value={typeof item.price === "number" ? item.price * item.quantity : item.price}
-                    />
+                    {rupeeLabel(typeof item.price === "number" ? item.price * item.quantity : undefined)}
                   </p>
                 </div>
               </div>
@@ -74,25 +66,20 @@ export function OrderPlaced({
         </ul>
       )}
 
-      <dl className="twiggy-ticket-facts">
-        <div>
-          <dt>Dish</dt>
-          <dd className="dish-name">{dishLabel ?? "Pending"}</dd>
-        </div>
-        <div>
-          <dt>Total</dt>
-          <dd>{typeof order.total === "number" ? <Rupee value={order.total} /> : "Pending"}</dd>
-        </div>
-        <div>
-          <dt>Status</dt>
-          <dd>{order.status ?? "Placed"}</dd>
-        </div>
-        <div>
-          <dt>Expected delivery</dt>
-          <dd>{typeof eta === "number" ? `${eta} min` : "Pending"}</dd>
-        </div>
-      </dl>
+      <div className="twiggy-ticket-total">
+        <span className="twiggy-ticket-muted">Total</span>
+        <strong>{typeof order.total === "number" ? rupeeLabel(order.total) : "Pending"}</strong>
+      </div>
+      <div className="twiggy-ticket-total">
+        <span className="twiggy-ticket-muted">ETA</span>
+        <strong className="twiggy-ticket-eta">{typeof eta === "number" ? `${eta} min` : "Pending"}</strong>
+      </div>
 
+      <TicketFacts
+        proof={order.map_proof}
+        fallbackEta={order.eta}
+        quantity={items.length > 0 ? quantity : undefined}
+      />
       <DeliveryProof proof={order.map_proof} fallbackEta={order.eta} compact showFacts={false} />
 
       <button type="button" className="twiggy-btn-primary" onClick={onTrack}>

@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { Rupee } from "@/components/genie/dish-meta";
 import {
   DeliveryProof,
   DishPhoto,
   TicketFacts,
   TicketStyles,
   allergenLabel,
+  deliveryEtaMinutes,
   dietLabel,
+  rupeeLabel,
 } from "@/components/genie/delivery-proof";
 import type { CartItem, PreviewState } from "@/components/genie/types";
 
@@ -18,7 +19,7 @@ function DishRow({ item, restaurant }: { item: CartItem; restaurant?: string }) 
   const kitchenName = item.restaurant_name?.trim() || restaurant?.trim();
 
   return (
-    <li className="twiggy-ticket-card">
+    <li>
       <div className="twiggy-ticket-row">
         <DishPhoto name={item.name} size="md" />
         <div className="twiggy-ticket-stack">
@@ -33,18 +34,11 @@ function DishRow({ item, restaurant }: { item: CartItem; restaurant?: string }) 
                 </p>
               ) : null}
             </div>
-            <p className="twiggy-ticket-price">
-              <Rupee value={lineTotal} />
-            </p>
+            <p className="twiggy-ticket-price">{rupeeLabel(typeof lineTotal === "number" ? lineTotal : undefined)}</p>
           </div>
           <p style={{ margin: 0 }}>
             Quantity {item.quantity}
-            {typeof item.price === "number" ? (
-              <>
-                {" · "}
-                <Rupee value={item.price} /> each
-              </>
-            ) : null}
+            {typeof item.price === "number" ? ` · ${rupeeLabel(item.price)} each` : null}
           </p>
           <p className="twiggy-ticket-muted" style={{ margin: 0 }}>
             {[diet, allergenLabel(item.allergens)].filter(Boolean).join(" · ")}
@@ -81,35 +75,45 @@ export function PreviewCard({
     preview.items.length > 0 &&
     (!highValue || highValueConfirmed);
   const yesRef = useRef<HTMLButtonElement>(null);
+  const eta = deliveryEtaMinutes(preview.map_proof, preview.eta);
 
   useEffect(() => {
-    const button = yesRef.current;
-    if (!button) return;
-    const nav = document.querySelector("nav.twiggy-nav-bar");
-    const limit =
-      nav instanceof HTMLElement && getComputedStyle(nav).display !== "none"
-        ? nav.getBoundingClientRect().top
-        : window.innerHeight;
-    const box = button.getBoundingClientRect();
-    if (box.bottom > limit - 8) {
-      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      window.scrollBy({ top: box.bottom - limit + 16, left: 0, behavior: reduce ? "auto" : "smooth" });
-    }
+    const revealYes = () => {
+      const button = yesRef.current;
+      if (!button) return;
+      const nav = document.querySelector("nav.twiggy-nav-bar");
+      const limit =
+        nav instanceof HTMLElement && getComputedStyle(nav).display !== "none"
+          ? nav.getBoundingClientRect().top
+          : window.innerHeight;
+      const box = button.getBoundingClientRect();
+      if (box.bottom > limit - 8) {
+        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const delta = box.bottom - limit + 16;
+        const shell = button.closest(".twiggy-shell");
+        if (shell instanceof HTMLElement) {
+          shell.scrollBy({ top: delta, left: 0, behavior: reduce ? "auto" : "smooth" });
+        } else {
+          window.scrollBy({ top: delta, left: 0, behavior: reduce ? "auto" : "smooth" });
+        }
+      }
+    };
+    revealYes();
+    const timer = window.setTimeout(revealYes, 280);
+    return () => window.clearTimeout(timer);
   }, [preview.confirmation_id, preview.total]);
 
   return (
     <section className="twiggy-ticket twiggy-panel twiggy-preview">
       <TicketStyles />
-      <h2>Preview</h2>
+      <h2>Confirm</h2>
 
       {busy && preview.items.length === 0 ? (
         <p role="status" style={{ margin: 0 }}>
           Loading preview…
         </p>
       ) : preview.items.length === 0 ? (
-        <p className="twiggy-ticket-card" style={{ margin: 0 }}>
-          This preview has no dishes.
-        </p>
+        <p style={{ margin: 0 }}>This preview has no dishes.</p>
       ) : (
         <ul className="twiggy-ticket-list">
           {preview.items.map((item) => (
@@ -119,22 +123,23 @@ export function PreviewCard({
       )}
 
       {preview.items.length > 0 ? (
-        <div className="twiggy-ticket-card">
+        <>
           <TicketFacts
             proof={preview.map_proof}
             fallbackEta={preview.eta}
             quantity={quantity}
-            total={preview.total}
           />
           <DeliveryProof proof={preview.map_proof} fallbackEta={preview.eta} compact showFacts={false} />
-        </div>
+        </>
       ) : null}
 
       <div className="twiggy-ticket-total">
         <span className="twiggy-ticket-muted">Total</span>
-        <strong>
-          <Rupee value={preview.total} />
-        </strong>
+        <strong>{rupeeLabel(preview.total)}</strong>
+      </div>
+      <div className="twiggy-ticket-total">
+        <span className="twiggy-ticket-muted">ETA</span>
+        <strong className="twiggy-ticket-eta">{typeof eta === "number" ? `${eta} min` : "Pending"}</strong>
       </div>
 
       {highValue ? (
@@ -145,14 +150,13 @@ export function PreviewCard({
             onChange={(event) => onHighValueChange(event.target.checked)}
           />
           <span>
-            This order is above ₹2000
-            {typeof preview.total === "number" ? ` at ₹${preview.total}` : ""}. Confirm this total
-            once more.
+            Above ₹2000
+            {typeof preview.total === "number" ? ` · ${rupeeLabel(preview.total)}` : ""}. Confirm this total.
           </span>
         </label>
       ) : null}
 
-      <div className="twiggy-ticket-stack">
+      <div className="twiggy-ticket-stack twiggy-confirm-actions">
         {highValue && !preview.confirmation_id ? (
           <button
             type="button"

@@ -3,26 +3,12 @@
 import { useState } from "react";
 import { visualForDish } from "@/components/genie/dish-photo";
 
-const INK = "#241C17";
-const CREAM = "#F4EFE6";
-const PAPER = "#FFF9F2";
-const CLAY = "#D4683A";
+const IVORY = "#F4EFE6";
+const ROOM = "#161311";
+const GLASS = "rgb(28 24 21 / 82%)";
+const WARM_LINE = "rgb(214 168 112 / 34%)";
 const DISH_FONT = 'var(--font-fraunces), Fraunces, ui-serif, Georgia, serif';
 const UI_FONT = 'var(--font-outfit), Outfit, ui-sans-serif, sans-serif';
-
-function plateFromSeed(seed: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < seed.length; index += 1) {
-    hash ^= seed.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  const value = hash >>> 0;
-  return {
-    hue: value % 360,
-    tilt: (value % 17) - 8,
-    rings: 2 + (value % 3),
-  };
-}
 
 export function PlatedFood({
   name,
@@ -46,13 +32,14 @@ export function PlatedFood({
     width: compact ? "4.5rem" : "100%",
     minWidth: compact ? "4.5rem" : undefined,
     height: compact ? "4.5rem" : "100%",
-    minHeight: compact ? "4.5rem" : size === "lg" ? "8.5rem" : "6.5rem",
-    aspectRatio: "1",
-    borderRadius: compact ? "1rem" : "1.05rem",
+    minHeight: compact ? "4.5rem" : size === "lg" ? "11.5rem" : "8.5rem",
+    aspectRatio: compact ? "1" : size === "lg" ? "4 / 3" : "1",
+    borderRadius: compact ? "1rem" : "1.25rem",
     overflow: "hidden",
-    background: PAPER,
-    color: INK,
+    background: ROOM,
+    color: IVORY,
     fontFamily: UI_FONT,
+    border: `1px solid ${WARM_LINE}`,
   };
 
   if (showPhoto && photoSrc) {
@@ -62,7 +49,7 @@ export function PlatedFood({
         <img
           src={photoSrc}
           alt={name}
-          loading="lazy"
+          loading="eager"
           onError={() => setFailedSrc(photoSrc)}
           style={{
             width: "100%",
@@ -71,102 +58,56 @@ export function PlatedFood({
             display: "block",
           }}
         />
-        <span
-          className="twiggy-plate-name"
-          style={{
-            position: "absolute",
-            left: 0,
-            right: 0,
-            bottom: 0,
-            padding: compact ? "0.28rem 0.3rem" : "0.45rem 0.55rem",
-            background: "linear-gradient(transparent, rgb(36 28 23 / 78%))",
-            color: PAPER,
-            fontFamily: DISH_FONT,
-            fontSize: compact ? "0.58rem" : "0.82rem",
-            fontWeight: 600,
-            lineHeight: 1.15,
-            textAlign: "center",
-            overflow: "hidden",
-            display: "-webkit-box",
-            WebkitLineClamp: compact ? 2 : 3,
-            WebkitBoxOrient: "vertical",
-          }}
-        >
-          {name}
-        </span>
       </div>
     );
   }
-
-  const seed = (id && id.trim()) || name;
-  const plate = visual.kind === "plate" ? visual : plateFromSeed(seed);
-  const wash = `hsl(${plate.hue} 42% 88%)`;
-  const rim = `hsl(${plate.hue} 38% 42%)`;
-  const glaze = `hsl(${(plate.hue + 28) % 360} 46% 72%)`;
 
   return (
     <div
       className="twiggy-plate"
       data-size={size}
-      data-visual="plate"
+      data-visual="fallback"
       data-dish-id={id ?? ""}
       style={{
         ...frame,
-        background: `radial-gradient(circle at 30% 20%, ${PAPER}, ${wash} 62%, ${CREAM})`,
+        background: `linear-gradient(160deg, ${GLASS}, ${ROOM})`,
       }}
       role="img"
       aria-label={name}
     >
       <span
-        aria-hidden="true"
-        style={{
-          position: "absolute",
-          width: compact ? "78%" : "74%",
-          aspectRatio: "1",
-          borderRadius: "999px",
-          background: PAPER,
-          border: `${compact ? 3 : 5}px solid ${rim}`,
-          boxShadow: `inset 0 0 0 ${compact ? 4 : 8}px ${glaze}, 0 8px 18px rgb(36 28 23 / 12%)`,
-          transform: `rotate(${plate.tilt}deg)`,
-        }}
-      />
-      {Array.from({ length: plate.rings }, (_, index) => (
-        <span
-          key={index}
-          aria-hidden="true"
-          style={{
-            position: "absolute",
-            width: `${compact ? 18 + index * 10 : 22 + index * 12}%`,
-            aspectRatio: "1",
-            borderRadius: "999px",
-            border: `1.5px solid ${index % 2 === 0 ? CLAY : rim}`,
-            opacity: 0.45,
-            transform: `rotate(${plate.tilt}deg)`,
-          }}
-        />
-      ))}
-      <span
         className="twiggy-plate-name"
         style={{
           position: "relative",
           zIndex: 1,
-          color: INK,
+          color: IVORY,
           fontFamily: DISH_FONT,
-          fontSize: compact ? "0.58rem" : size === "lg" ? "1.02rem" : "0.9rem",
+          fontSize: compact ? "0.82rem" : size === "lg" ? "1.15rem" : "1rem",
           fontWeight: 600,
           letterSpacing: "-0.02em",
           textAlign: "center",
-          lineHeight: 1.15,
-          padding: compact ? "0.35rem" : "0.8rem",
+          lineHeight: 1.2,
+          padding: compact ? "0.4rem" : "0.9rem",
           overflow: "hidden",
           display: "-webkit-box",
           WebkitLineClamp: compact ? 3 : 4,
           WebkitBoxOrient: "vertical",
-          maxWidth: "86%",
+          maxWidth: "88%",
         }}
       >
         {name}
       </span>
+      <span
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          inset: "12%",
+          borderRadius: "999px",
+          border: `1px solid ${WARM_LINE}`,
+          boxShadow: `inset 0 0 0 10px rgb(22 19 17 / 55%)`,
+          opacity: 0.7,
+        }}
+      />
     </div>
   );
 }

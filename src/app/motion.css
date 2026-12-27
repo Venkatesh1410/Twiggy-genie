@@ -1,0 +1,368 @@
+/* Motion and touch for the dark food-room restyle. */
+
+:root {
+  --twiggy-page-ms: 280ms;
+  --twiggy-lift-ms: 180ms;
+  --twiggy-drop-ms: 210ms;
+  --twiggy-bubble-ms: 180ms;
+  --twiggy-press-ms: 120ms;
+  --twiggy-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html,
+body,
+.twiggy-shell,
+.twiggy-page,
+.twiggy-chat-log,
+.twiggy-chat-log [data-slot="scroll-area-viewport"],
+.genie-log,
+.tg-home-grid,
+.twiggy-menu-chips,
+.twiggy-category-row,
+[data-profile-dropdown],
+[data-slot="sheet-content"],
+[data-slot="dialog-content"] {
+  -webkit-overflow-scrolling: touch;
+}
+
+html,
+body {
+  overscroll-behavior-y: contain;
+}
+
+.twiggy-shell,
+.twiggy-page,
+.twiggy-chat-log,
+.twiggy-chat-log [data-slot="scroll-area-viewport"],
+.genie-log,
+.tg-home-grid,
+.twiggy-menu-chips,
+.twiggy-category-row,
+[data-profile-dropdown],
+[data-slot="sheet-content"],
+[data-slot="dialog-content"] {
+  overscroll-behavior: contain;
+}
+
+button,
+[data-slot="button"],
+[data-slot="tabs-trigger"],
+.twiggy-amber,
+.twiggy-chip,
+.twiggy-btn-primary,
+.twiggy-btn-ghost,
+.twiggy-btn-ink,
+.twiggy-btn-icon,
+.twiggy-btn-plain,
+.twiggy-yes,
+.twiggy-nav-bar button,
+.twiggy-nav-bar [data-slot="button"],
+.tg-home button,
+.tg-home-ask,
+.tg-home-nav button,
+.tg-home-ghost,
+.tg-home-retry,
+.genie-screen button,
+.twiggy-menu button,
+[data-profile-dropdown] button,
+[data-profile-dropdown] input,
+[data-profile-dropdown] select,
+a.twiggy-map-proof-link,
+summary {
+  min-height: 44px;
+  min-width: 44px;
+  touch-action: manipulation;
+}
+
+.twiggy-btn-icon {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+@keyframes twiggy-page-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes twiggy-page-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes twiggy-drop-blur {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+    backdrop-filter: blur(0);
+    -webkit-backdrop-filter: blur(0);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+  }
+}
+
+@keyframes twiggy-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.twiggy-shell.twiggy-page {
+  animation: twiggy-page-fade var(--twiggy-page-ms) var(--twiggy-ease) backwards;
+}
+
+.twiggy-page:not(.twiggy-shell),
+.twiggy-screen,
+.twiggy-entry,
+.twiggy-auth,
+.tg-home,
+.twiggy-menu,
+.genie-screen,
+.twiggy-panel,
+.twiggy-preview,
+.twiggy-card {
+  animation: twiggy-page-rise var(--twiggy-page-ms) var(--twiggy-ease) backwards;
+}
+
+.twiggy-screen:has(.tg-home, .twiggy-menu, .genie-screen) {
+  animation: twiggy-page-fade var(--twiggy-page-ms) var(--twiggy-ease) backwards;
+}
+
+.twiggy-entry .twiggy-auth,
+.twiggy-screen .twiggy-panel,
+.twiggy-screen .twiggy-preview,
+.twiggy-screen .twiggy-card,
+.twiggy-entry .twiggy-card {
+  animation: none;
+}
+
+.twiggy-glass,
+.twiggy-panel,
+.twiggy-card,
+.twiggy-ticket,
+.twiggy-menu-card,
+.tg-home-card,
+.genie-dish-card,
+[data-slot="card"] {
+  transition:
+    transform var(--twiggy-lift-ms) var(--twiggy-ease),
+    box-shadow var(--twiggy-lift-ms) var(--twiggy-ease),
+    border-color var(--twiggy-lift-ms) var(--twiggy-ease);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .twiggy-glass:hover,
+  .twiggy-panel:hover,
+  .twiggy-card:hover,
+  .twiggy-ticket:hover,
+  .twiggy-menu-card:hover,
+  .tg-home-card:hover,
+  .genie-dish-card:hover,
+  [data-slot="card"]:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 22px 44px rgb(8 5 3 / 42%);
+  }
+}
+
+.twiggy-glass:active,
+.twiggy-panel:active,
+.twiggy-card:active,
+.twiggy-ticket:active,
+.twiggy-menu-card:active,
+.tg-home-card:active,
+.genie-dish-card:active,
+[data-slot="card"]:active {
+  transform: translateY(0);
+  box-shadow: 0 10px 22px rgb(8 5 3 / 30%);
+}
+
+.twiggy-header.twiggy-glass,
+.twiggy-header.twiggy-glass:hover,
+.twiggy-header.twiggy-glass:active,
+.twiggy-page.twiggy-glass,
+.twiggy-page.twiggy-glass:hover,
+.twiggy-page.twiggy-glass:active,
+.twiggy-nav-bar,
+.twiggy-cart-bar {
+  transform: none;
+}
+
+button,
+[data-slot="button"],
+[data-slot="tabs-trigger"],
+.twiggy-amber,
+.twiggy-chip,
+.twiggy-btn-primary,
+.twiggy-btn-ghost,
+.twiggy-btn-ink,
+.twiggy-btn-icon,
+.twiggy-btn-plain,
+.twiggy-yes,
+.tg-home-ask,
+.tg-home-nav button,
+.tg-home-ghost,
+.tg-home-retry {
+  transition:
+    transform var(--twiggy-press-ms) var(--twiggy-ease),
+    background-color var(--twiggy-press-ms) var(--twiggy-ease),
+    color var(--twiggy-press-ms) var(--twiggy-ease),
+    border-color var(--twiggy-press-ms) var(--twiggy-ease),
+    box-shadow var(--twiggy-press-ms) var(--twiggy-ease),
+    filter var(--twiggy-press-ms) var(--twiggy-ease);
+}
+
+button:active:not(:disabled),
+[data-slot="button"]:active:not(:disabled),
+[data-slot="tabs-trigger"]:active:not(:disabled),
+.twiggy-amber:active:not(:disabled),
+.twiggy-chip:active:not(:disabled),
+.twiggy-btn-primary:active:not(:disabled),
+.twiggy-btn-ghost:active:not(:disabled),
+.twiggy-btn-ink:active:not(:disabled),
+.twiggy-btn-icon:active:not(:disabled),
+.twiggy-btn-plain:active:not(:disabled),
+.twiggy-yes:active:not(:disabled),
+.tg-home-ask:active:not(:disabled),
+.tg-home-nav button:active:not(:disabled),
+.tg-home-ghost:active:not(:disabled),
+.tg-home-retry:active:not(:disabled) {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+  box-shadow: inset 0 1px 0 rgb(8 5 3 / 28%);
+}
+
+.twiggy-amber:active:not(:disabled),
+.twiggy-btn-primary:active:not(:disabled),
+.twiggy-yes:active:not(:disabled),
+[data-slot="button"][data-variant="default"]:active:not(:disabled),
+[data-slot="button"]:not([data-variant]):active:not(:disabled) {
+  background: var(--amber-deep, #c4782e);
+  color: var(--ivory, #f6efe4);
+}
+
+[data-profile-dropdown] {
+  animation: twiggy-drop-blur var(--twiggy-drop-ms) var(--twiggy-ease) backwards;
+  pointer-events: auto;
+}
+
+.genie-log > .genie-bubble {
+  animation: twiggy-bubble-in var(--twiggy-bubble-ms) var(--twiggy-ease) backwards;
+  pointer-events: auto;
+}
+
+.genie-log > .genie-bubble:nth-child(2) {
+  animation-delay: 36ms;
+}
+
+.genie-log > .genie-bubble:nth-child(3) {
+  animation-delay: 72ms;
+}
+
+.genie-log > .genie-bubble:nth-child(n + 4) {
+  animation-delay: 96ms;
+}
+
+.genie-log > .genie-bubble:nth-last-child(-n + 3) {
+  animation-delay: 0ms;
+}
+
+.twiggy-page,
+.twiggy-screen,
+.twiggy-entry,
+.twiggy-auth,
+.twiggy-panel,
+.twiggy-card,
+.twiggy-glass,
+.tg-home,
+.twiggy-menu,
+.genie-screen,
+.genie-bubble,
+[data-profile-dropdown] {
+  pointer-events: auto;
+}
+
+@media (max-width: 767px) {
+  .twiggy-screen,
+  .twiggy-auth,
+  .twiggy-entry,
+  .tg-home,
+  .twiggy-menu,
+  .genie-screen {
+    animation: twiggy-page-rise var(--twiggy-page-ms) var(--twiggy-ease) backwards;
+  }
+
+  .twiggy-screen:has(.tg-home, .twiggy-menu, .genie-screen) {
+    animation: twiggy-page-fade var(--twiggy-page-ms) var(--twiggy-ease) backwards;
+  }
+
+  .twiggy-entry .twiggy-auth {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    animation-delay: 0ms !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  .twiggy-page,
+  .twiggy-screen,
+  .twiggy-entry,
+  .twiggy-auth,
+  .twiggy-panel,
+  .twiggy-preview,
+  .twiggy-card,
+  .twiggy-glass,
+  .twiggy-ticket,
+  .twiggy-menu-card,
+  .tg-home,
+  .tg-home-card,
+  .twiggy-menu,
+  .genie-screen,
+  .genie-dish-card,
+  .genie-bubble,
+  [data-profile-dropdown],
+  button,
+  [data-slot="button"] {
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+    pointer-events: auto !important;
+  }
+
+  .twiggy-glass:hover,
+  .twiggy-panel:hover,
+  .twiggy-card:hover,
+  .twiggy-ticket:hover,
+  .twiggy-menu-card:hover,
+  .tg-home-card:hover,
+  .genie-dish-card:hover,
+  [data-slot="card"]:hover,
+  button:active,
+  [data-slot="button"]:active {
+    transform: none !important;
+  }
+}

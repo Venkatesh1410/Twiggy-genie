@@ -21,6 +21,16 @@ export const LOCATION_LOOK = {
   line: "color-mix(in srgb, #241C17 14%, #F4EFE6)",
 } as const;
 
+export const ROOM_LOOK = {
+  stone: "#1A1410",
+  ivory: "#F6EFE4",
+  muted: "#C4B2A0",
+  amber: "#E8A04A",
+  glass: "color-mix(in srgb, #1A1410 72%, transparent)",
+  field: "color-mix(in srgb, #F6EFE4 10%, #1A1410)",
+  line: "color-mix(in srgb, #E8A04A 36%, #1A1410)",
+} as const;
+
 export const LOCATION_FONT =
   'var(--font-outfit), Outfit, ui-sans-serif, system-ui, sans-serif';
 export const LOCATION_HEADING =
@@ -150,14 +160,25 @@ export function LocationSheet({
       <SheetContent
         side={desktop ? "right" : "bottom"}
         showCloseButton={false}
-        className="gap-0 overflow-y-auto p-0"
+        className="twiggy-glass twiggy-page gap-0 overflow-y-auto p-0"
         style={{
-          background: LOCATION_LOOK.cream,
-          color: LOCATION_LOOK.brown,
+          position: "fixed",
+          zIndex: 50,
+          top: desktop ? 0 : "auto",
+          right: 0,
+          bottom: 0,
+          left: desktop ? "auto" : 0,
+          background: ROOM_LOOK.stone,
+          color: ROOM_LOOK.ivory,
           fontFamily: LOCATION_FONT,
           maxHeight: desktop ? "100dvh" : "92dvh",
+          height: desktop ? "100dvh" : "auto",
           width: desktop ? "min(26rem, 100vw)" : "100%",
-          borderColor: LOCATION_LOOK.line,
+          borderColor: ROOM_LOOK.line,
+          borderLeft: desktop ? `1px solid ${ROOM_LOOK.line}` : "none",
+          borderTop: desktop ? "none" : `1px solid ${ROOM_LOOK.line}`,
+          borderRadius: desktop ? 0 : "1.75rem 1.75rem 0 0",
+          overflowY: "auto",
         }}
       >
         <LocationSheetForm
@@ -272,10 +293,10 @@ function LocationSheetForm({
   const fieldStyle: CSSProperties = {
     ...tap,
     width: "100%",
-    borderRadius: 14,
-    border: `1px solid ${LOCATION_LOOK.line}`,
-    background: LOCATION_LOOK.card,
-    color: LOCATION_LOOK.brown,
+    borderRadius: 16,
+    border: `1px solid ${ROOM_LOOK.line}`,
+    background: ROOM_LOOK.field,
+    color: ROOM_LOOK.ivory,
     padding: "0 12px",
     fontFamily: LOCATION_FONT,
     fontSize: 16,
@@ -283,16 +304,25 @@ function LocationSheetForm({
 
   return (
     <>
-        <SheetHeader className="gap-1 px-4 pt-4 pb-2">
-          <div className="flex items-start justify-between gap-3">
+        <SheetHeader className="gap-1 px-4 pt-4 pb-2" style={{ padding: "16px 16px 8px" }}>
+          <div className="flex items-start justify-between gap-3" style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
             <div>
               <SheetTitle
                 className="text-[1.65rem] leading-none"
-                style={{ fontFamily: LOCATION_HEADING, color: LOCATION_LOOK.brown }}
+                style={{ fontFamily: LOCATION_HEADING, color: ROOM_LOOK.ivory }}
               >
                 Delivery location
               </SheetTitle>
-              <SheetDescription className="sr-only">
+              <SheetDescription
+                className="sr-only"
+                style={{
+                  position: "absolute",
+                  width: 1,
+                  height: 1,
+                  overflow: "hidden",
+                  clip: "rect(0 0 0 0)",
+                }}
+              >
                 City, address, and delivery pin
               </SheetDescription>
             </div>
@@ -302,10 +332,14 @@ function LocationSheetForm({
               aria-label="Close"
               style={{
                 ...tap,
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                padding: "0 14px",
                 borderRadius: 999,
-                border: `1px solid ${LOCATION_LOOK.line}`,
-                background: LOCATION_LOOK.card,
-                color: LOCATION_LOOK.brown,
+                border: `1px solid ${ROOM_LOOK.line}`,
+                background: ROOM_LOOK.field,
+                color: ROOM_LOOK.ivory,
                 fontFamily: LOCATION_FONT,
                 fontWeight: 600,
               }}
@@ -315,15 +349,15 @@ function LocationSheetForm({
           </div>
         </SheetHeader>
 
-        <div className="grid gap-4 px-4 pb-6">
-          <fieldset className="grid gap-2">
+        <div className="grid gap-4 px-4 pb-6" style={{ display: "grid", gap: 16, padding: "0 16px 24px" }}>
+          <fieldset className="grid gap-2" style={{ display: "grid", gap: 8, border: 0, margin: 0, padding: 0 }}>
             <legend
               className="text-sm font-semibold"
-              style={{ color: LOCATION_LOOK.brown, fontFamily: LOCATION_FONT }}
+              style={{ color: ROOM_LOOK.ivory, fontFamily: LOCATION_FONT }}
             >
               City
             </legend>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               {CITIES.map((item) => {
                 const selected = city === item;
                 return (
@@ -334,12 +368,16 @@ function LocationSheetForm({
                     aria-pressed={selected}
                     style={{
                       ...tap,
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      width: "100%",
                       borderRadius: 14,
                       border: selected
-                        ? `2px solid ${LOCATION_LOOK.saffron}`
-                        : `1px solid ${LOCATION_LOOK.line}`,
-                      background: selected ? LOCATION_LOOK.saffron : LOCATION_LOOK.card,
-                      color: selected ? LOCATION_LOOK.card : LOCATION_LOOK.brown,
+                        ? `2px solid ${ROOM_LOOK.amber}`
+                        : `1px solid ${ROOM_LOOK.line}`,
+                      background: selected ? ROOM_LOOK.amber : ROOM_LOOK.field,
+                      color: selected ? ROOM_LOOK.stone : ROOM_LOOK.ivory,
                       fontFamily: LOCATION_FONT,
                       fontWeight: 600,
                     }}
@@ -351,8 +389,10 @@ function LocationSheetForm({
             </div>
           </fieldset>
 
-          <label className="grid gap-1.5">
-            <span className="text-sm font-semibold">Address</span>
+          <label className="grid gap-1.5" style={{ display: "grid", gap: 6 }}>
+            <span className="text-sm font-semibold" style={{ color: ROOM_LOOK.ivory }}>
+              Address
+            </span>
             <input
               value={address}
               onChange={(event) => {
@@ -365,18 +405,20 @@ function LocationSheetForm({
             />
           </label>
 
-          <div className="grid gap-2">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-sm font-semibold">Delivery pin</span>
-              <span className="inline-flex items-center gap-1 text-sm" style={{ color: LOCATION_LOOK.muted }}>
+          <div className="grid gap-2" style={{ display: "grid", gap: 8 }}>
+            <div className="flex items-center justify-between gap-2" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <span className="text-sm font-semibold" style={{ color: ROOM_LOOK.ivory }}>
+                Delivery pin
+              </span>
+              <span className="inline-flex items-center gap-1 text-sm" style={{ display: "inline-flex", alignItems: "center", gap: 4, color: ROOM_LOOK.muted }}>
                 <MapPin size={16} aria-hidden />
                 {pinLabel(draftPin, city)}
               </span>
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <label className="grid gap-1">
-                <span className="text-xs font-medium" style={{ color: LOCATION_LOOK.muted }}>
-                  Lat
+            <div className="grid grid-cols-2 gap-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+              <label className="grid gap-1" style={{ display: "grid", gap: 4 }}>
+                <span className="text-sm font-semibold" style={{ color: ROOM_LOOK.ivory }}>
+                  Latitude
                 </span>
                 <input
                   inputMode="decimal"
@@ -388,9 +430,9 @@ function LocationSheetForm({
                   style={fieldStyle}
                 />
               </label>
-              <label className="grid gap-1">
-                <span className="text-xs font-medium" style={{ color: LOCATION_LOOK.muted }}>
-                  Lng
+              <label className="grid gap-1" style={{ display: "grid", gap: 4 }}>
+                <span className="text-sm font-semibold" style={{ color: ROOM_LOOK.ivory }}>
+                  Longitude
                 </span>
                 <input
                   inputMode="decimal"
@@ -403,16 +445,20 @@ function LocationSheetForm({
                 />
               </label>
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-2 gap-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
               <button
                 type="button"
                 onClick={useCityPin}
                 style={{
                   ...tap,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "100%",
                   borderRadius: 14,
-                  border: `1px solid ${LOCATION_LOOK.line}`,
-                  background: LOCATION_LOOK.card,
-                  color: LOCATION_LOOK.brown,
+                  border: `1px solid ${ROOM_LOOK.line}`,
+                  background: ROOM_LOOK.field,
+                  color: ROOM_LOOK.ivory,
                   fontFamily: LOCATION_FONT,
                   fontWeight: 600,
                 }}
@@ -424,10 +470,14 @@ function LocationSheetForm({
                 onClick={useMyLocation}
                 style={{
                   ...tap,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  width: "100%",
                   borderRadius: 14,
-                  border: `1px solid ${LOCATION_LOOK.line}`,
-                  background: LOCATION_LOOK.card,
-                  color: LOCATION_LOOK.brown,
+                  border: `1px solid ${ROOM_LOOK.line}`,
+                  background: ROOM_LOOK.field,
+                  color: ROOM_LOOK.ivory,
                   fontFamily: LOCATION_FONT,
                   fontWeight: 600,
                 }}
@@ -441,7 +491,7 @@ function LocationSheetForm({
             <p
               role="alert"
               className="rounded-xl px-3 py-2 text-sm"
-              style={{ background: "#F8E4D8", color: LOCATION_LOOK.brown }}
+              style={{ background: "color-mix(in srgb, #E8A04A 18%, #1A1410)", color: ROOM_LOOK.ivory }}
             >
               {error}
             </p>
@@ -449,27 +499,31 @@ function LocationSheetForm({
 
           {confirming ? (
             <div
-              className="grid gap-3 rounded-2xl p-3"
-              style={{ background: LOCATION_LOOK.card, border: `1px solid ${LOCATION_LOOK.line}` }}
+              className="twiggy-glass grid gap-3 rounded-2xl p-3"
+              style={{ background: ROOM_LOOK.field, border: `1px solid ${ROOM_LOOK.line}` }}
             >
-              <p className="text-base font-semibold" style={{ fontFamily: LOCATION_HEADING }}>
+              <p className="text-base font-semibold" style={{ fontFamily: LOCATION_HEADING, color: ROOM_LOOK.ivory }}>
                 Save {city}
                 {address.trim() ? ` · ${address.trim()}` : ""}?
               </p>
-              <p className="text-sm" style={{ color: LOCATION_LOOK.muted }}>
+              <p className="text-sm" style={{ color: ROOM_LOOK.muted }}>
                 Pin {pinLabel(draftPin ?? CITY_PINS[city], city)}
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 <button
                   type="button"
                   onClick={() => setConfirming(false)}
                   disabled={busy}
                   style={{
                     ...tap,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: "100%",
                     borderRadius: 14,
-                    border: `1px solid ${LOCATION_LOOK.line}`,
-                    background: LOCATION_LOOK.cream,
-                    color: LOCATION_LOOK.brown,
+                    border: `1px solid ${ROOM_LOOK.line}`,
+                    background: ROOM_LOOK.field,
+                    color: ROOM_LOOK.ivory,
                     fontFamily: LOCATION_FONT,
                     fontWeight: 600,
                   }}
@@ -482,10 +536,14 @@ function LocationSheetForm({
                   disabled={busy}
                   style={{
                     ...tap,
-                    borderRadius: 14,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    width: "100%",
+                    borderRadius: 999,
                     border: "none",
-                    background: LOCATION_LOOK.saffron,
-                    color: LOCATION_LOOK.card,
+                    background: ROOM_LOOK.amber,
+                    color: ROOM_LOOK.stone,
                     fontFamily: LOCATION_FONT,
                     fontWeight: 700,
                   }}
@@ -500,14 +558,18 @@ function LocationSheetForm({
               onClick={requestSave}
               style={{
                 ...tap,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
                 width: "100%",
-                borderRadius: 14,
+                borderRadius: 999,
                 border: "none",
-                background: LOCATION_LOOK.saffron,
-                color: LOCATION_LOOK.card,
+                background: ROOM_LOOK.amber,
+                color: ROOM_LOOK.stone,
                 fontFamily: LOCATION_FONT,
                 fontWeight: 700,
               }}
+              className="twiggy-amber"
             >
               Save location
             </button>

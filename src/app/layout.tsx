@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Outfit } from "next/font/google";
 import "./globals.css";
+import "./motion.css";
 
 const fraunces = Fraunces({
   variable: "--font-fraunces",
@@ -26,14 +27,14 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   interactiveWidget: "resizes-content",
-  themeColor: "#F4EFE6",
+  themeColor: "#1A1410",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
-      className={`${fraunces.variable} ${outfit.variable} h-full antialiased`}
+      className={`${fraunces.variable} ${outfit.variable} dark h-full antialiased`}
     >
       <head>
         <meta property="og:title" content="Twiggy Genie" />

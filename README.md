@@ -29,11 +29,11 @@ The live host reports `groq: true` and `map: true`. Health returned only `ok`, `
 
 These notes are from the live host on 2026-12-27 after the `b157140` deploy, using headless Chrome at 1280×900.
 
-The first screen is a cream login with a food photograph, **Log in**, and **Demo login**. After demo login, the header shows a location control. On the demo account that control read `Bengaluru · Add address`. Home used Fraunces headings and Outfit body text, greeted `Good morning, Demo`, and listed nearby plates after about five seconds, including Mysore Masala Dosa from Chaat Hub 1, ₹343, and Rasmalai from Dosa Junction 7, ₹148.
+The first screen is a full-bleed food photograph with Twiggy Genie, the line `Dinner, confirmed with Yes.`, a glass login card, **Log in**, and **Demo login**. After demo login, the header keeps the location chip visible. On the demo account that chip reads `Bengaluru · Add address`. Home uses a large food hero, Fraunces headings, Outfit body text, `Ask Genie`, and nearby dish photos.
 
-Genie opens as a dark room. The measured screen background was `rgb(36, 28, 23)` with ivory text. The first Genie line is `I'm here. Tell me the city, the craving, or the budget.`
+The room is warm stone `#1A1410` with ivory text, amber pill buttons, and glass cards. Genie opens in that same dark room. The first Genie line is `I'm here. Tell me the city, the craving, or the budget.`
 
-The images in `docs/images` are earlier captures from 2026-12-26. They show the previous cream ordering screens.
+The images in `docs/images` are earlier captures from 2026-12-26. They show the previous ordering screens.
 
 ## 60-second try path
 

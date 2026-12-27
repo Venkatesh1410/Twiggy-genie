@@ -23,7 +23,6 @@ import {
   CITY_PINS,
   LOCATION_FONT,
   LOCATION_HEADING,
-  LOCATION_LOOK,
   isCity,
   mergeSavedUser,
   readUserPin,
@@ -63,10 +62,13 @@ export type ProfileDropdownProps = {
 const tap: CSSProperties = { minHeight: 44, minWidth: 44 };
 
 const GLASS = {
-  panel: "color-mix(in srgb, #F4EFE6 78%, transparent)",
-  field: "color-mix(in srgb, #FFF9F2 92%, transparent)",
-  border: "color-mix(in srgb, #8C3D22 32%, #F4EFE6)",
-  shadow: "0 14px 36px rgb(36 28 23 / 16%)",
+  panel: "color-mix(in srgb, #2A221C 78%, transparent)",
+  field: "rgb(244 239 230 / 10%)",
+  border: "rgb(232 196 154 / 32%)",
+  shadow: "0 18px 42px rgb(0 0 0 / 38%)",
+  ivory: "#F4EFE6",
+  amber: "#E8A15A",
+  ink: "#241C17",
 } as const;
 
 const DIET_LABELS: Record<string, string> = {
@@ -247,12 +249,18 @@ function placePanel(panel: HTMLElement) {
     ? Math.max(anchorBottom, headerBottom)
     : anchorBottom;
   const below = (belowAnchor > 0 ? belowAnchor : 64) + 8;
-  const navReserve = phone ? 88 : margin;
-  const top = Math.max(margin, Math.min(below, vh - 160));
+  const nav = document.querySelector<HTMLElement>("nav.twiggy-nav-bar");
+  const navHeight =
+    phone && nav && getComputedStyle(nav).display !== "none"
+      ? Math.ceil(nav.getBoundingClientRect().height)
+      : 0;
+  const navReserve = phone ? Math.max(112, navHeight + 16) : margin;
+  const top = Math.max(margin, Math.min(below, vh - navReserve - 180));
 
   panel.style.position = "fixed";
   panel.style.top = `${top}px`;
   panel.style.maxHeight = `${Math.max(180, vh - top - navReserve)}px`;
+  panel.style.paddingBottom = phone ? "18px" : "";
   panel.style.zIndex = "46";
 
   if (phone) {
@@ -325,7 +333,7 @@ export function ProfileDropdown({
           position: "fixed",
           inset: 0,
           zIndex: 45,
-          background: "transparent",
+          background: "rgb(36 28 23 / 28%)",
         }}
       />
       <div
@@ -340,16 +348,21 @@ export function ProfileDropdown({
           left: 12,
           overflowY: "auto",
           padding: 14,
-          borderRadius: 18,
+          borderRadius: 22,
           border: `1px solid ${GLASS.border}`,
           background: GLASS.panel,
-          color: LOCATION_LOOK.brown,
+          color: GLASS.ivory,
           boxShadow: GLASS.shadow,
           backdropFilter: "blur(18px)",
           WebkitBackdropFilter: "blur(18px)",
           fontFamily: LOCATION_FONT,
+          colorScheme: "dark",
         }}
       >
+        <style>{`
+          [data-profile-dropdown] option { background: #2A221C; color: #F4EFE6; }
+          [data-profile-dropdown] input::placeholder { color: #C4B09A; }
+        `}</style>
         <ProfileDropdownForm
           key={`${open ? "open" : "closed"}|${user.email ?? ""}|${user.city ?? ""}|${user.diet ?? ""}|${user.budget ?? ""}|${user.address ?? ""}|${user.name ?? ""}|${(user.allergens ?? []).join(",")}|${JSON.stringify(prompt ?? null)}`}
           titleId={titleId}
@@ -465,7 +478,7 @@ function ProfileDropdownForm({
     borderRadius: 12,
     border: `1px solid ${GLASS.border}`,
     background: GLASS.field,
-    color: LOCATION_LOOK.brown,
+    color: GLASS.ivory,
     padding: "0 10px",
     fontFamily: LOCATION_FONT,
     fontSize: 16,
@@ -493,22 +506,12 @@ function ProfileDropdownForm({
               fontFamily: LOCATION_HEADING,
               fontSize: "1.45rem",
               lineHeight: 1.1,
-              color: LOCATION_LOOK.brown,
+              color: GLASS.ivory,
               fontWeight: 600,
             }}
           >
             Your profile
           </h2>
-          <p
-            style={{
-              margin: "4px 0 0",
-              color: LOCATION_LOOK.muted,
-              fontFamily: LOCATION_FONT,
-              fontSize: 14,
-            }}
-          >
-            Diet, allergens, city, budget, and address.
-          </p>
       </div>
 
       <label style={{ display: "grid", gap: 6 }}>
@@ -640,7 +643,7 @@ function ProfileDropdownForm({
               fontFamily: LOCATION_HEADING,
               fontSize: 16,
               fontWeight: 600,
-              color: LOCATION_LOOK.brown,
+              color: GLASS.ivory,
             }}
           >
             {confirmText(bits)}
@@ -654,7 +657,7 @@ function ProfileDropdownForm({
                 ...buttonBase,
                 border: `1px solid ${GLASS.border}`,
                 background: GLASS.panel,
-                color: LOCATION_LOOK.brown,
+                color: GLASS.ivory,
               }}
             >
               Back
@@ -665,8 +668,8 @@ function ProfileDropdownForm({
               style={{
                 ...buttonBase,
                 border: "none",
-                background: LOCATION_LOOK.saffron,
-                color: LOCATION_LOOK.card,
+                background: GLASS.amber,
+                color: GLASS.ink,
               }}
             >
               {busy ? "Saving…" : "Confirm"}
@@ -682,8 +685,8 @@ function ProfileDropdownForm({
             margin: 0,
             borderRadius: 12,
             padding: "8px 12px",
-            background: "#F8E4D8",
-            color: LOCATION_LOOK.brown,
+            background: "rgb(232 161 90 / 18%)",
+            color: GLASS.ivory,
             fontSize: 14,
           }}
         >
@@ -696,6 +699,10 @@ function ProfileDropdownForm({
           display: "grid",
           gridTemplateColumns: confirming ? "1fr" : "1fr 1fr",
           gap: 8,
+          position: "sticky",
+          bottom: 0,
+          paddingTop: 8,
+          background: "linear-gradient(180deg, rgb(42 34 28 / 0%) 0%, rgb(42 34 28 / 96%) 22%, rgb(42 34 28 / 98%) 100%)",
         }}
       >
         {confirming ? null : (
@@ -705,8 +712,8 @@ function ProfileDropdownForm({
             style={{
               ...buttonBase,
               border: "none",
-              background: LOCATION_LOOK.saffron,
-              color: LOCATION_LOOK.card,
+              background: GLASS.amber,
+              color: GLASS.ink,
             }}
           >
             {busy ? "Saving…" : "Save"}
@@ -720,7 +727,7 @@ function ProfileDropdownForm({
             ...buttonBase,
             border: `1px solid ${GLASS.border}`,
             background: GLASS.field,
-            color: LOCATION_LOOK.brown,
+            color: GLASS.ivory,
           }}
         >
           Dismiss

@@ -1,59 +1,89 @@
-export const FOOD_PHOTOS = {
-  dosa: "/food/dosa.jpg",
-  biryani: "/food/biryani.jpg",
-  curry: "/food/curry.jpg",
-  street: "/food/street.jpg",
-  table: "/food/table.jpg",
-} as const;
-
-export type FoodPhotoKey = keyof typeof FOOD_PHOTOS;
-
 export type DishVisual =
-  | { kind: "photo"; src: string; photo: FoodPhotoKey }
-  | { kind: "plate"; seed: string; hue: number; tilt: number; rings: number };
+  | { kind: "photo"; src: string; photo: string }
+  | { kind: "fallback"; seed: string };
 
 const SIZE_SUFFIX = /\s*\((?:Regular|Large|Special|Combo)\)\s*$/i;
 
-const PHOTO_BY_BASE_NAME: Record<string, FoodPhotoKey> = {
-  "Mysore Masala Dosa": "dosa",
-  "Masala Dosa": "dosa",
-  "Paneer Butter Masala": "curry",
-  "Veg Thali (Coastal)": "table",
-};
+const BASE_DISH_NAMES = [
+  "Aloo Paratha",
+  "Bhel Puri",
+  "Butter Chicken",
+  "Chettinad Chicken",
+  "Chicken Kathi Roll",
+  "Chilli Paneer",
+  "Chocolate Brownie",
+  "Chole Bhature",
+  "Crab Masala",
+  "Dabeli",
+  "Dal Makhani",
+  "Egg Biryani",
+  "Egg Fried Rice",
+  "Fish Fry",
+  "Fruit Custard",
+  "Grilled Chicken Bowl",
+  "Gulab Jamun",
+  "Hyderabadi Chicken Biryani",
+  "Idli Sambar",
+  "Jeera Rice",
+  "Kadai Paneer",
+  "Kung Pao Chicken",
+  "Lemon Rice",
+  "Masala Dosa",
+  "Medu Vada",
+  "Millet Khichdi",
+  "Mutton Biryani",
+  "Mysore Masala Dosa",
+  "Paneer Biryani",
+  "Paneer Butter Masala",
+  "Paneer Tikka Salad",
+  "Pani Puri",
+  "Pav Bhaji",
+  "Peanut Chikki",
+  "Prawn Curry",
+  "Quinoa Salad",
+  "Rasmalai",
+  "Rava Upma",
+  "Rogan Josh",
+  "Schezwan Fried Rice",
+  "Sprouts Chaat",
+  "Vada Pav",
+  "Veg Dum Biryani",
+  "Veg Hakka Noodles",
+  "Veg Manchurian",
+  "Veg Thali (Coastal)",
+] as const;
 
 export function baseDishName(name: string) {
   return name.replace(SIZE_SUFFIX, "").trim();
 }
 
-function hashSeed(value: string) {
-  let hash = 2166136261;
-  for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
+export function dishPhotoSlug(name: string) {
+  return baseDishName(name)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
 }
 
-function photoKeyForName(name: string): FoodPhotoKey | null {
+function photoPathForSlug(slug: string) {
+  return `/food/dishes/${slug}.jpg`;
+}
+
+export const PHOTO_BY_BASE_NAME: Record<string, string> = Object.fromEntries(
+  BASE_DISH_NAMES.map((name) => [name, photoPathForSlug(dishPhotoSlug(name))]),
+);
+
+export function photoSrcForDish(name: string) {
   const base = baseDishName(name);
   const mapped = PHOTO_BY_BASE_NAME[base];
   if (mapped) return mapped;
-  if (/\bbiryani\b/i.test(base)) return "biryani";
-  return null;
+  const slug = dishPhotoSlug(base);
+  return slug ? photoPathForSlug(slug) : null;
 }
 
 export function visualForDish(input: { id?: string; name: string }): DishVisual {
-  const photo = photoKeyForName(input.name);
-  if (photo) {
-    return { kind: "photo", src: FOOD_PHOTOS[photo], photo };
+  const src = photoSrcForDish(input.name);
+  if (src) {
+    return { kind: "photo", src, photo: src };
   }
-  const seed = (input.id && input.id.trim()) || input.name;
-  const hash = hashSeed(seed);
-  return {
-    kind: "plate",
-    seed,
-    hue: hash % 360,
-    tilt: (hash % 17) - 8,
-    rings: 2 + (hash % 3),
-  };
+  return { kind: "fallback", seed: (input.id && input.id.trim()) || input.name };
 }

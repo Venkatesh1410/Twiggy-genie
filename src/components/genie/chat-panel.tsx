@@ -6,7 +6,6 @@ import { GenieDishCard, type GenieDishFacts } from "@/components/genie/genie-dis
 import { type CartState, type ChatMessage, type OrderState, type PreviewState, type ToolTrace } from "@/components/genie/types";
 import { asMapProof, osmProofUrl, type MapProof } from "@/lib/map-proof-types";
 
-const NIGHT = "#241C17";
 const IVORY = "#F4EFE6";
 const SAFFRON = "#E8A15A";
 const SAFFRON_SOFT = "#F0C089";
@@ -15,6 +14,8 @@ const MUTED = "#C9B8A6";
 const DISPLAY = 'var(--font-fraunces, "Fraunces"), "Fraunces", ui-serif, Georgia, serif';
 const SANS = 'var(--font-outfit, "Outfit"), "Outfit", ui-sans-serif, system-ui, sans-serif';
 const GREETING = "I'm here. Tell me the city, the craving, or the budget.";
+const GLASS = "rgb(244 239 230 / 10%)";
+const GLASS_LINE = "rgb(244 239 230 / 16%)";
 
 const TOOL_NAMES =
   /\b(?:search_restaurants|get_menu|add_to_cart|remove_from_cart|update_cart|view_cart|preview_order|place_order|track_order|cancel_order|get_preferences|set_preferences)\b/gi;
@@ -104,7 +105,13 @@ function shortGenieReply(text: string) {
   }
   const withCard =
     hadProof && !/dish card/i.test(cleaned) ? `${cleaned} Proof is on the dish card.` : cleaned;
-  if (withCard.length <= 220) return withCard;
+  if (hadProof) {
+    const first = withCard.match(/^[^.!?]+[.!?]/)?.[0]?.trim();
+    if (first && first.length >= 18) {
+      return /yes|dish card/i.test(first) ? first : `${first} Confirm with Yes on the dish card.`;
+    }
+  }
+  if (withCard.length <= 160) return withCard;
   const sentences = withCard.match(/(?:[^.!?]|\.\d)+[.!?]+(?:\s|$)/g);
   if (sentences && sentences.length > 0) {
     const kept = sentences.slice(0, 2).join("").trim();
@@ -568,32 +575,37 @@ export function ChatPanel({
     maxHeight: "calc(100dvh - 9.5rem)",
     overflow: "hidden",
     borderRadius: "1.35rem",
-    background: NIGHT,
+    background:
+      "radial-gradient(120% 80% at 50% -10%, rgb(232 161 90 / 16%) 0%, transparent 46%), radial-gradient(90% 70% at 100% 100%, rgb(90 58 38 / 35%) 0%, transparent 52%), linear-gradient(180deg, #241C17 0%, #1A1410 100%)",
     color: IVORY,
     fontFamily: SANS,
-    boxShadow: "0 24px 56px rgb(0 0 0 / 28%)",
+    boxShadow: "0 24px 56px rgb(0 0 0 / 34%)",
+  };
+
+  const glassBox: CSSProperties = {
+    background: GLASS,
+    color: IVORY,
+    border: `1px solid ${GLASS_LINE}`,
+    boxShadow: "inset 0 1px 0 rgb(255 255 255 / 10%)",
+    backdropFilter: "blur(18px)",
+    WebkitBackdropFilter: "blur(18px)",
+    fontFamily: SANS,
   };
 
   const noteCard: CSSProperties = {
     margin: 0,
     padding: "0.85rem 1rem",
     borderRadius: "1.15rem",
-    background: "rgb(244 239 230 / 8%)",
-    color: IVORY,
-    border: "1px solid rgb(244 239 230 / 10%)",
-    fontFamily: SANS,
+    ...glassBox,
   };
 
   const chipButton: CSSProperties = {
     minHeight: 44,
     textAlign: "left",
-    borderRadius: "1rem",
-    border: "1px solid rgb(244 239 230 / 12%)",
-    background: "rgb(244 239 230 / 6%)",
-    color: IVORY,
-    padding: "0.65rem 0.9rem",
-    fontFamily: SANS,
+    borderRadius: "1.15rem",
+    padding: "0.65rem 0.95rem",
     cursor: busy ? "not-allowed" : "pointer",
+    ...glassBox,
   };
 
   return (
@@ -609,6 +621,12 @@ export function ChatPanel({
         .genie-screen button, .genie-screen textarea, .genie-screen a { min-height: 44px; }
         .genie-log { scrollbar-width: thin; scrollbar-color: rgb(244 239 230 / 22%) transparent; }
         .genie-composer { padding-bottom: max(0.85rem, env(safe-area-inset-bottom, 0px)); }
+        .genie-composer textarea::placeholder { color: ${MUTED}; opacity: 1; }
+        .genie-bubble { animation: genie-enter 180ms ease-out; }
+        @keyframes genie-enter {
+          from { opacity: 0; transform: translateY(6px); }
+          to { opacity: 1; transform: none; }
+        }
         @media (max-width: 767px) {
           .genie-screen {
             min-height: 0 !important;
@@ -621,8 +639,7 @@ export function ChatPanel({
           .genie-log { min-height: 6.5rem !important; padding: 0.45rem 0.85rem 0.85rem !important; }
           .genie-composer { gap: 0.4rem !important; padding: 0.5rem 0.85rem max(0.65rem, env(safe-area-inset-bottom, 0px)) !important; }
           .genie-composer textarea { min-height: 44px !important; max-height: 5.2rem; }
-          .genie-example { display: none; }
-          .genie-dish-card dl { grid-template-columns: 1fr 1fr; }
+          .genie-dish-card img { height: 7.5rem !important; }
         }
         @media (min-width: 768px) {
           .genie-screen { max-width: 44rem; margin-inline: auto; width: 100%; }
@@ -641,23 +658,10 @@ export function ChatPanel({
           padding: "1.15rem 1.2rem 0.35rem",
         }}
       >
-        <p
-          style={{
-            margin: 0,
-            fontFamily: SANS,
-            fontSize: "0.72rem",
-            letterSpacing: "0.18em",
-            textTransform: "uppercase",
-            fontWeight: 500,
-            color: MUTED,
-          }}
-        >
-          Twiggy Genie
-        </p>
         <h1
           className="genie-greeting"
           style={{
-            margin: "0.35rem 0 0",
+            margin: 0,
             fontFamily: DISPLAY,
             fontSize: "clamp(1.7rem, 4.6vw, 2.35rem)",
             lineHeight: 1.12,
@@ -687,8 +691,7 @@ export function ChatPanel({
       >
         {disabled ? (
           <p role="status" style={noteCard}>
-            Log in to talk with Genie and keep a cart. Ordering still works from the menu after you
-            sign in.
+            Sign in to talk with Genie.
           </p>
         ) : null}
         {empty && !disabled && (usualPrompt || suggestionPrompts.length > 0) ? (
@@ -723,17 +726,17 @@ export function ChatPanel({
         ) : null}
         {busy ? (
           <p role="status" style={{ ...noteCard, fontWeight: 500 }}>
-            Genie is checking the kitchen and the cart…
+            Checking the kitchen…
           </p>
         ) : null}
         {error ? (
           <p role="alert" style={{ ...noteCard, fontWeight: 500, color: SAFFRON_SOFT }}>
-            {error} Chat did not finish. Retry the message, or use the menu.
+            {error}
           </p>
         ) : null}
 
         {messages.length === 0 ? (
-          <p style={noteCard}>No table talk yet. Ask Genie for dinner when you are ready.</p>
+          <p style={noteCard}>Ask Genie for dinner.</p>
         ) : (
           messages.map((message) => {
             const dinerText =
@@ -741,32 +744,21 @@ export function ChatPanel({
                 ? shortGenieReply(message.text) || (busy && message.id !== "hello" ? "…" : "")
                 : message.text || (busy ? "…" : "");
             if (message.role === "genie" && !dinerText && !busy) return null;
+            const fromUser = message.role === "user";
             return (
               <div
                 key={message.id}
+                className="genie-bubble"
                 style={{
-                  marginLeft: message.role === "user" ? "2.1rem" : 0,
-                  marginRight: message.role === "user" ? 0 : "1.1rem",
+                  marginLeft: fromUser ? "2.1rem" : 0,
+                  marginRight: fromUser ? 0 : "1.1rem",
                   borderRadius: "1.25rem",
-                  background: message.role === "user" ? SAFFRON_SOFT : IVORY,
-                  color: INK,
                   padding: "0.9rem 1.05rem 0.95rem",
-                  boxShadow: "0 12px 28px rgb(0 0 0 / 18%)",
+                  ...glassBox,
+                  background: fromUser ? "rgb(232 161 90 / 16%)" : GLASS,
+                  border: fromUser ? "1px solid rgb(232 161 90 / 28%)" : `1px solid ${GLASS_LINE}`,
                 }}
               >
-                <p
-                  style={{
-                    margin: "0 0 0.28rem",
-                    fontFamily: SANS,
-                    fontSize: "0.7rem",
-                    letterSpacing: "0.14em",
-                    textTransform: "uppercase",
-                    fontWeight: 500,
-                    color: message.role === "user" ? "#6A3E22" : "#6B5346",
-                  }}
-                >
-                  {message.role === "user" ? "You" : "Genie"}
-                </p>
                 <p
                   className={message.id === "hello" ? "genie-greeting" : undefined}
                   style={{
@@ -775,7 +767,7 @@ export function ChatPanel({
                     lineHeight: 1.5,
                     fontFamily: message.id === "hello" ? DISPLAY : SANS,
                     fontSize: message.id === "hello" ? "1.12rem" : "1rem",
-                    color: INK,
+                    color: IVORY,
                   }}
                 >
                   {message.id === "hello" ? GREETING : dinerText}
@@ -786,7 +778,7 @@ export function ChatPanel({
         )}
 
         {showDishCard && dishFacts ? (
-          <div ref={dishRef}>
+          <div ref={dishRef} className="genie-bubble">
             <GenieDishCard
               facts={dishFacts}
               yesDisabled={disabled || busy || !preview}
@@ -807,8 +799,10 @@ export function ChatPanel({
           display: "grid",
           gap: "0.55rem",
           padding: "0.7rem 1.05rem 0.9rem",
-          background: "rgb(36 28 23 / 96%)",
-          borderTop: "1px solid rgb(244 239 230 / 10%)",
+          background: "rgb(26 20 16 / 72%)",
+          borderTop: `1px solid ${GLASS_LINE}`,
+          backdropFilter: "blur(18px)",
+          WebkitBackdropFilter: "blur(18px)",
         }}
       >
         <form
@@ -828,13 +822,15 @@ export function ChatPanel({
               width: "100%",
               minHeight: 44,
               resize: "none",
-              borderRadius: "1.1rem",
-              border: "1px solid rgb(244 239 230 / 14%)",
-              background: "rgb(244 239 230 / 8%)",
+              borderRadius: "1.15rem",
+              border: `1px solid ${GLASS_LINE}`,
+              background: GLASS,
               color: IVORY,
               padding: "0.7rem 0.9rem",
               fontSize: "1rem",
               fontFamily: SANS,
+              backdropFilter: "blur(18px)",
+              WebkitBackdropFilter: "blur(18px)",
             }}
           />
           <button
@@ -843,7 +839,7 @@ export function ChatPanel({
             style={{
               minHeight: 44,
               minWidth: 44,
-              padding: "0 1.05rem",
+              padding: "0 1.15rem",
               border: 0,
               borderRadius: 999,
               background: SAFFRON,

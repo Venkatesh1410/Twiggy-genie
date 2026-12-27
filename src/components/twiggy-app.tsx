@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import {
   api,
@@ -46,6 +46,46 @@ type AppScreen =
   | "preview"
   | "placed"
   | "tracking";
+
+const ROOM = {
+  stone: "#1A1410",
+  ivory: "#F6EFE4",
+  amber: "#E8A04A",
+  glass: "color-mix(in srgb, #1A1410 70%, transparent)",
+  line: "color-mix(in srgb, #E8A04A 34%, #1A1410)",
+} as const;
+
+const HEADING =
+  'var(--font-fraunces), Fraunces, ui-serif, Georgia, serif';
+const UI =
+  'var(--font-outfit), Outfit, ui-sans-serif, system-ui, sans-serif';
+
+const tap: CSSProperties = { minHeight: 44, minWidth: 44 };
+
+const navChip: CSSProperties = {
+  ...tap,
+  height: 44,
+  padding: "0 14px",
+  borderRadius: 999,
+  border: `1px solid ${ROOM.line}`,
+  background: ROOM.glass,
+  color: ROOM.ivory,
+  fontFamily: UI,
+  fontWeight: 600,
+  backdropFilter: "blur(16px)",
+};
+
+const amberBtn: CSSProperties = {
+  ...tap,
+  height: 44,
+  padding: "0 16px",
+  borderRadius: 999,
+  border: "none",
+  background: ROOM.amber,
+  color: ROOM.stone,
+  fontFamily: UI,
+  fontWeight: 700,
+};
 
 export function TwiggyApp() {
   const [screen, setScreen] = useState<AppScreen>("home");
@@ -325,14 +365,24 @@ export function TwiggyApp() {
   );
 
   const sessionBanner = sessionError ? (
-    <div className="twiggy-alert grid gap-2 px-3 py-2 text-sm" role="alert">
+    <div
+      className="twiggy-alert twiggy-glass grid gap-2 px-3 py-2 text-sm"
+      role="alert"
+      style={{
+        borderRadius: 18,
+        border: `1px solid ${ROOM.line}`,
+        background: ROOM.glass,
+        color: ROOM.ivory,
+      }}
+    >
       <p>
         The session could not be loaded. {sessionError} Retry, or log in again if this guest card expired.
       </p>
       <Button
         type="button"
         variant="secondary"
-        className="h-10"
+        className="twiggy-amber h-11"
+        style={amberBtn}
         onClick={() => {
           setSessionReady(false);
           void refreshMe().then((ok) => {
@@ -380,19 +430,107 @@ export function TwiggyApp() {
     return () => window.removeEventListener("twiggy-profile-prompt", onProfilePrompt);
   }, []);
 
+  useEffect(() => {
+    const shell = document.querySelector(".twiggy-shell");
+    if (shell instanceof HTMLElement) shell.scrollTo({ top: 0, left: 0 });
+  }, [screen]);
+
+  const showEntry = !signedIn && sessionReady;
+
   return (
     <div
-      className="twiggy-shell relative min-h-dvh overflow-x-hidden"
+      className="twiggy-shell twiggy-page genie-room relative min-h-dvh overflow-x-hidden"
       data-mood={mood}
-      data-screen={screen}
+      data-screen={showEntry ? "entry" : screen}
+      style={{
+        minHeight: "100dvh",
+        height: showEntry ? "auto" : "100dvh",
+        overflowY: showEntry ? "visible" : "auto",
+        color: ROOM.ivory,
+        fontFamily: UI,
+        backgroundColor: ROOM.stone,
+        backgroundImage: showEntry
+          ? "none"
+          : `linear-gradient(180deg, rgb(26 20 16 / 78%) 0%, rgb(26 20 16 / 88%) 100%), url("/food/hero-table.jpg")`,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+        backgroundAttachment: "fixed",
+      }}
     >
-      <header className="twiggy-header text-foreground">
-        <div className="twiggy-header-row">
+      <style>{`
+        @media (max-width: 767px) {
+          .twiggy-desktop-only { display: none !important; }
+          .twiggy-nav-bar button {
+            padding-inline: 0.35rem !important;
+            white-space: nowrap;
+            font-size: 0.82rem;
+          }
+        }
+        @media (min-width: 768px) {
+          .twiggy-phone-only { display: none !important; }
+        }
+      `}</style>
+      {showEntry ? (
+        <>
+          {sessionBanner ? (
+            <div className="absolute inset-x-3 top-3 z-20">{sessionBanner}</div>
+          ) : null}
+          <EntryScreen onAuthed={(next) => void handleAuthed(next)} />
+        </>
+      ) : (
+        <>
+      <header
+        className="twiggy-header twiggy-glass text-foreground"
+        style={{
+          position: "sticky",
+          top: 0,
+          zIndex: 30,
+          padding: "0.85rem 1rem 0.8rem",
+          background: ROOM.glass,
+          backdropFilter: "blur(18px)",
+          WebkitBackdropFilter: "blur(18px)",
+          borderBottom: `1px solid ${ROOM.line}`,
+          color: ROOM.ivory,
+        }}
+      >
+        <div
+          className="twiggy-header-row"
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.7rem 0.85rem",
+          }}
+        >
           <div className="twiggy-title">
-            <p className="twiggy-wordmark">Twiggy Genie</p>
+            <p
+              className="twiggy-wordmark"
+              style={{
+                margin: 0,
+                fontFamily: HEADING,
+                fontSize: "clamp(1.45rem, 3vw, 2rem)",
+                lineHeight: 1.05,
+                letterSpacing: "-0.03em",
+                fontWeight: 560,
+                color: ROOM.ivory,
+              }}
+            >
+              Twiggy Genie
+            </p>
           </div>
           {signedIn && user ? (
-          <div className="twiggy-actions">
+          <div
+            className="twiggy-actions"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "flex-end",
+            gap: "0.5rem",
+            flex: "1 1 16rem",
+          }}
+          >
             <div
               className="twiggy-profile-cluster"
               style={{
@@ -411,29 +549,31 @@ export function TwiggyApp() {
                 onSaved={applySavedProfile}
               />
             </div>
-            <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("home")}>
+            <Button type="button" variant="outline" className="twiggy-chip twiggy-desktop-only h-11 px-4" style={navChip} onClick={() => setScreen("home")}>
               Home
             </Button>
-            <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("menu")}>
+            <Button type="button" variant="outline" className="twiggy-chip twiggy-desktop-only h-11 px-4" style={navChip} onClick={() => setScreen("menu")}>
               Menu
             </Button>
-            <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("chat")}>
+            <Button type="button" variant="outline" className="twiggy-chip twiggy-desktop-only h-11 px-4" style={navChip} onClick={() => setScreen("chat")}>
               Genie
             </Button>
             <Button
               type="button"
               variant="outline"
-              className="h-11 px-4"
+              className="twiggy-chip twiggy-desktop-only h-11 px-4"
+              style={navChip}
               onClick={() => openProfile()}
             >
               Profile
             </Button>
-            <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={logout}>
+            <Button type="button" variant="outline" className="twiggy-chip h-11 px-4" style={navChip} onClick={logout}>
               Log out
             </Button>
             <Button
               type="button"
-              className="h-11 px-4"
+              className="twiggy-amber twiggy-desktop-only h-11 px-4"
+              style={amberBtn}
               onClick={() => setScreen("cart")}
             >
               Cart · {cartCount}
@@ -443,21 +583,39 @@ export function TwiggyApp() {
         </div>
       </header>
 
-      <main className={`twiggy-table-main twiggy-screen mx-auto grid w-full gap-4 px-4 pb-24 md:pb-10 ${genieOpen ? "max-w-3xl" : "max-w-6xl"}`}>
+      <main
+        className={`twiggy-table-main twiggy-screen mx-auto grid w-full gap-4 px-4 pb-32 md:pb-10 ${genieOpen ? "max-w-3xl" : "max-w-6xl"}`}
+        style={{ color: ROOM.ivory }}
+      >
         <div className="grid min-w-0 gap-4">
           {sessionBanner}
           {!sessionReady ? (
-            <p className="twiggy-panel px-4 py-3 text-sm" role="status">
+            <p
+              className="twiggy-panel twiggy-glass px-4 py-3 text-sm"
+              role="status"
+              style={{
+                borderRadius: 18,
+                border: `1px solid ${ROOM.line}`,
+                background: ROOM.glass,
+                color: ROOM.ivory,
+              }}
+            >
               Loading your session…
             </p>
-          ) : null}
-          {!signedIn && sessionReady ? (
-            <EntryScreen onAuthed={(next) => void handleAuthed(next)} />
           ) : null}
           {signedIn ? (
           <>
           {previewError ? (
-            <p className="twiggy-alert px-3 py-2 text-sm" role="alert">
+            <p
+              className="twiggy-alert twiggy-glass px-3 py-2 text-sm"
+              role="alert"
+              style={{
+                borderRadius: 14,
+                border: `1px solid ${ROOM.line}`,
+                background: ROOM.glass,
+                color: ROOM.ivory,
+              }}
+            >
               {previewError}
             </p>
           ) : null}
@@ -486,7 +644,10 @@ export function TwiggyApp() {
             />
           ) : null}
 
-          <div className={screen === "chat" ? "genie-room block rounded-[1.35rem]" : "hidden"}>
+          <div
+            className={screen === "chat" ? "genie-room block rounded-[1.35rem]" : "hidden"}
+            style={screen === "chat" ? undefined : { display: "none" }}
+          >
             <ChatPanel
               disabled={!signedIn || !sessionReady}
               trackedOrder={sessionOrderId && order?.id === sessionOrderId ? order : null}
@@ -557,13 +718,31 @@ export function TwiggyApp() {
           ) : null}
 
           {screen === "tracking" && !order ? (
-            <p className="twiggy-panel px-4 py-3 text-sm" role="status">
+            <p
+              className="twiggy-panel twiggy-glass px-4 py-3 text-sm"
+              role="status"
+              style={{
+                borderRadius: 18,
+                border: `1px solid ${ROOM.line}`,
+                background: ROOM.glass,
+                color: ROOM.ivory,
+              }}
+            >
               No order yet.
             </p>
           ) : null}
 
           {screen === "placed" && !order ? (
-            <p className="twiggy-panel px-4 py-3 text-sm" role="status">
+            <p
+              className="twiggy-panel twiggy-glass px-4 py-3 text-sm"
+              role="status"
+              style={{
+                borderRadius: 18,
+                border: `1px solid ${ROOM.line}`,
+                background: ROOM.glass,
+                color: ROOM.ivory,
+              }}
+            >
               Loading the order…
             </p>
           ) : null}
@@ -573,32 +752,65 @@ export function TwiggyApp() {
       </main>
 
       {signedIn ? (
-      <nav className="twiggy-nav-bar md:hidden" aria-label="Ordering">
-        <Button type="button" variant={screen === "home" ? "default" : "outline"} onClick={() => setScreen("home")}>
+      <nav
+        className="twiggy-nav-bar twiggy-glass twiggy-phone-only"
+        aria-label="Ordering"
+        style={{
+          background: ROOM.glass,
+          borderTop: `1px solid ${ROOM.line}`,
+          backdropFilter: "blur(18px)",
+          WebkitBackdropFilter: "blur(18px)",
+        }}
+      >
+        <Button
+          type="button"
+          variant={screen === "home" ? "default" : "outline"}
+          className={screen === "home" ? "twiggy-amber" : "twiggy-chip"}
+          style={screen === "home" ? amberBtn : navChip}
+          onClick={() => setScreen("home")}
+        >
           Home
         </Button>
         <Button
           type="button"
           variant={screen === "menu" || screen === "categories" ? "default" : "outline"}
+          className={screen === "menu" || screen === "categories" ? "twiggy-amber" : "twiggy-chip"}
+          style={screen === "menu" || screen === "categories" ? amberBtn : navChip}
           onClick={() => setScreen("menu")}
         >
           Menu
         </Button>
-        <Button type="button" variant={screen === "chat" ? "default" : "outline"} onClick={() => setScreen("chat")}>
+        <Button
+          type="button"
+          variant={screen === "chat" ? "default" : "outline"}
+          className={screen === "chat" ? "twiggy-amber" : "twiggy-chip"}
+          style={screen === "chat" ? amberBtn : navChip}
+          onClick={() => setScreen("chat")}
+        >
           Genie
         </Button>
         <Button
           type="button"
           variant={screen === "cart" ? "default" : "outline"}
+          className={screen === "cart" ? "twiggy-amber" : "twiggy-chip"}
+          style={screen === "cart" ? amberBtn : navChip}
           onClick={() => setScreen("cart")}
         >
-          {cartStale ? "Retry" : `Cart ${cartCount}`}
+          {cartStale ? "Retry" : cartCount > 0 ? `Cart · ${cartCount}` : "Cart"}
         </Button>
-        <Button type="button" variant="outline" onClick={() => openProfile()}>
+        <Button
+          type="button"
+          variant="outline"
+          className="twiggy-chip"
+          style={navChip}
+          onClick={() => openProfile()}
+        >
           Profile
         </Button>
       </nav>
       ) : null}
+        </>
+      )}
     </div>
   );
 }

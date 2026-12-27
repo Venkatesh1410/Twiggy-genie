@@ -1,6 +1,5 @@
 "use client";
 
-import { Rupee } from "@/components/genie/dish-meta";
 import {
   DeliveryProof,
   DishPhoto,
@@ -8,6 +7,7 @@ import {
   TicketFacts,
   TicketStyles,
   deliveryEtaMinutes,
+  rupeeLabel,
 } from "@/components/genie/delivery-proof";
 import type { OrderState } from "@/components/genie/types";
 
@@ -68,12 +68,6 @@ export function TrackingPanel({
   const canCancel = status === "PLACED" || status === "ACCEPTED";
   const loading = !order.status && !error;
   const quantity = items.reduce((sum, item) => sum + item.quantity, 0);
-  const dishLabel =
-    items.length === 0
-      ? null
-      : items
-          .map((item) => (item.quantity > 1 ? `${item.quantity} × ${item.name}` : item.name))
-          .join(", ");
 
   return (
     <section className="twiggy-ticket twiggy-panel twiggy-track-ticket">
@@ -105,31 +99,23 @@ export function TrackingPanel({
         </p>
       ) : null}
 
-      <dl className="twiggy-ticket-card twiggy-ticket-facts">
-        <div style={{ gridColumn: "1 / -1" }}>
-          <dt>Dish</dt>
-          <dd className="dish-name" style={{ fontSize: "1.25rem" }}>
-            {dishLabel ?? (loading ? "Pending" : "No dishes listed")}
-          </dd>
-        </div>
-        <div>
-          <dt>Total</dt>
-          <dd>{typeof order.total === "number" ? <Rupee value={order.total} /> : "Pending"}</dd>
-        </div>
-        <div>
-          <dt>Status</dt>
-          <dd>{statusLabel(order.status)}</dd>
-        </div>
-        <div style={{ gridColumn: "1 / -1" }}>
-          <dt>Expected delivery</dt>
-          <dd style={{ fontSize: "1.85rem" }}>{typeof eta === "number" ? `${eta} min` : "Pending"}</dd>
-        </div>
-      </dl>
+      <div className="twiggy-ticket-total">
+        <span className="twiggy-ticket-muted">Status</span>
+        <strong>{statusLabel(order.status)}</strong>
+      </div>
+      <div className="twiggy-ticket-total">
+        <span className="twiggy-ticket-muted">ETA</span>
+        <strong className="twiggy-ticket-eta">{typeof eta === "number" ? `${eta} min` : "Pending"}</strong>
+      </div>
+      <div className="twiggy-ticket-total">
+        <span className="twiggy-ticket-muted">Total</span>
+        <strong>{typeof order.total === "number" ? rupeeLabel(order.total) : "Pending"}</strong>
+      </div>
 
       {items.length > 0 ? (
         <ul className="twiggy-ticket-list">
           {items.map((item) => (
-            <li key={item.id} className="twiggy-ticket-card">
+            <li key={item.id}>
               <div className="twiggy-ticket-row twiggy-ticket-row-sm">
                 <DishPhoto name={item.name} size="sm" />
                 <div className="twiggy-ticket-split">
@@ -145,9 +131,7 @@ export function TrackingPanel({
                     ) : null}
                   </div>
                   <p className="twiggy-ticket-price">
-                    <Rupee
-                      value={typeof item.price === "number" ? item.price * item.quantity : item.price}
-                    />
+                    {rupeeLabel(typeof item.price === "number" ? item.price * item.quantity : undefined)}
                   </p>
                 </div>
               </div>
@@ -156,15 +140,12 @@ export function TrackingPanel({
         </ul>
       ) : null}
 
-      <div className="twiggy-ticket-card">
-        <TicketFacts
-          proof={order.map_proof}
-          fallbackEta={order.eta}
-          quantity={items.length > 0 ? quantity : undefined}
-          total={order.total}
-        />
-        <DeliveryProof proof={order.map_proof} fallbackEta={order.eta} compact showFacts={false} />
-      </div>
+      <TicketFacts
+        proof={order.map_proof}
+        fallbackEta={order.eta}
+        quantity={items.length > 0 ? quantity : undefined}
+      />
+      <DeliveryProof proof={order.map_proof} fallbackEta={order.eta} compact showFacts={false} />
 
       {cancelled ? (
         <p className="twiggy-ticket-accent" role="status" style={{ margin: 0, fontWeight: 650 }}>
@@ -181,7 +162,7 @@ export function TrackingPanel({
                   className="twiggy-step-dot"
                   style={{
                     background: done || current ? LOOK.accent : LOOK.card,
-                    color: done || current ? LOOK.card : LOOK.ink,
+                    color: done || current ? LOOK.stone : LOOK.ink,
                     border: `2px solid ${done || current ? LOOK.accent : LOOK.line}`,
                   }}
                 >
