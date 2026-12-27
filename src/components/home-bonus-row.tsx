@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { api, formatApiError } from "@/components/genie/api";
+import { HomeMicButton } from "@/components/voice-controls";
 
 const STONE = "#1A1410";
 const IVORY = "#F6EFE4";
@@ -35,14 +36,17 @@ export function HomeBonusRow({
   onOpenVoice,
   onOpenGroup,
   onPickSuggestion,
+  onVoiceTranscript,
 }: {
   onOpenGenie: () => void;
   onOpenVoice?: () => void;
   onOpenGroup: () => void;
   onPickSuggestion?: (dish: SuggestionDish) => void;
+  onVoiceTranscript?: (text: string) => void;
 }) {
   const [suggestions, setSuggestions] = useState<SuggestionSet | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [voiceNote, setVoiceNote] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,6 +131,14 @@ export function HomeBonusRow({
         <button type="button" className="tg-bonus-voice" onClick={openVoice} style={tap}>
           Voice
         </button>
+        <HomeMicButton
+          onTranscript={(text) => {
+            setVoiceNote(null);
+            if (onVoiceTranscript) onVoiceTranscript(text);
+            else openVoice();
+          }}
+          onUnavailable={(message) => setVoiceNote(message)}
+        />
         <button type="button" className="tg-bonus-hint" onClick={onOpenGenie} style={tap}>
           Try: kuch meetha
         </button>
@@ -134,6 +146,11 @@ export function HomeBonusRow({
           Group order
         </button>
       </div>
+      {voiceNote ? (
+        <p role="status" style={{ margin: 0, color: AMBER, fontSize: 14 }}>
+          {voiceNote}
+        </p>
+      ) : null}
 
       <div className="tg-bonus-suggest">
         <h2>Today&apos;s suggestion{suggestions?.slot ? ` · ${suggestions.slot}` : ""}</h2>

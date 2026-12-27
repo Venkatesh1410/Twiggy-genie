@@ -37,6 +37,7 @@ describe("Hinglish and voice", { timeout: 120000 }, () => {
 
   after(async () => {
     await db.closeDb();
+    rmSync(dataDir, { recursive: true, force: true });
   });
 
   test("looksHinglish detects the required phrases", () => {

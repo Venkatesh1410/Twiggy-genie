@@ -214,6 +214,7 @@ export function HomeScreen({
   onOpenCart,
   onTrack,
   onOpenVoice,
+  onVoiceTranscript,
 }: {
   user: UserProfile;
   cart: CartState;
@@ -223,6 +224,7 @@ export function HomeScreen({
   onOpenCart: () => void;
   onTrack: () => void;
   onOpenVoice?: () => void;
+  onVoiceTranscript?: (text: string) => void;
 }) {
   const greeting = useSyncExternalStore(subscribeToClock, localGreeting, serverGreeting);
   const [query, setQuery] = useState("");
@@ -532,6 +534,7 @@ export function HomeScreen({
           onOpenVoice={onOpenVoice}
           onOpenGroup={() => setGroupOpen(true)}
           onPickSuggestion={() => onOpenGenie()}
+          onVoiceTranscript={onVoiceTranscript}
         />
 
         <GroupCartStrip

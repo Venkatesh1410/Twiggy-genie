@@ -6,6 +6,7 @@ import { GenieDishCard, type GenieDishFacts } from "@/components/genie/genie-dis
 import { type CartState, type ChatMessage, type OrderState, type PreviewState, type ToolTrace } from "@/components/genie/types";
 import { asMapProof, osmProofUrl, type MapProof } from "@/lib/map-proof-types";
 import { GenieMicButton, SpeakReplyButton, stopSpeaking } from "@/components/voice-controls";
+import { GroupCartStrip } from "@/components/group-cart-strip";
 
 const IVORY = "#F4EFE6";
 const SAFFRON = "#E8A15A";
@@ -295,6 +296,8 @@ export function ChatPanel({
   onBusyChange,
   onGenieReply,
   onPhaseChange,
+  incomingMessage,
+  onIncomingConsumed,
 }: {
   disabled?: boolean;
   trackedOrder?: OrderState | null;
@@ -304,6 +307,8 @@ export function ChatPanel({
   onBusyChange?: (busy: boolean) => void;
   onGenieReply?: (text: string) => void;
   onPhaseChange?: (phase: "searching" | "cooking" | "plating") => void;
+  incomingMessage?: string | null;
+  onIncomingConsumed?: () => void;
 }) {
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -439,6 +444,15 @@ export function ChatPanel({
       window.clearInterval(timer);
     };
   }, [shownOrder?.id]);
+
+  useEffect(() => {
+    const text = incomingMessage?.trim();
+    if (!text || busy || disabled) return;
+    onIncomingConsumed?.();
+    void send(text);
+    // send reads the latest busy flag; the transcript should enter the same path as typed text.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incomingMessage, busy, disabled]);
 
   async function send(text: string) {
     const message = text.trim();
@@ -677,6 +691,10 @@ export function ChatPanel({
         >
           Genie
         </h1>
+      </div>
+
+      <div style={{ position: "relative", zIndex: 1, padding: "0.35rem 1.2rem 0.15rem" }}>
+        <GroupCartStrip />
       </div>
 
       <div

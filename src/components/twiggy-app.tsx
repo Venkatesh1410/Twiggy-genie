@@ -107,6 +107,7 @@ export function TwiggyApp() {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [cartStale, setCartStale] = useState(false);
+  const [pendingGenieMessage, setPendingGenieMessage] = useState<string | null>(null);
   const homeCuisine = "";
   const moodTouched = useRef(false);
 
@@ -629,6 +630,11 @@ export function TwiggyApp() {
               onOpenGenie={() => setScreen("chat")}
               onOpenCart={() => setScreen("cart")}
               onTrack={() => setScreen("tracking")}
+              onOpenVoice={() => setScreen("chat")}
+              onVoiceTranscript={(text) => {
+                setPendingGenieMessage(text);
+                setScreen("chat");
+              }}
             />
           ) : null}
 
@@ -650,6 +656,8 @@ export function TwiggyApp() {
           >
             <ChatPanel
               disabled={!signedIn || !sessionReady}
+              incomingMessage={pendingGenieMessage}
+              onIncomingConsumed={() => setPendingGenieMessage(null)}
               trackedOrder={sessionOrderId && order?.id === sessionOrderId ? order : null}
               onBusyChange={() => undefined}
               onGenieReply={(text) => {
