@@ -17,88 +17,55 @@ export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
 
 The eight MCP tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. `place_order` needs a confirmation id from `preview_order`. Guardrails run in code on add, preview, and place.
 
-A live probe on 2026-12-26 against that host, after the `371e9c6` deploy, returned:
+A live probe on 2026-12-27 against that host, after the `b157140` deploy, returned:
 
 ```json
 {"ok":true,"db":true,"groq":true,"map":true,"restaurants":120,"dishes":3000}
 ```
 
-The live host reports `groq: true`. Genie may call Groq, and it falls back to the deterministic planner when Groq fails or leaves a cart that does not fit the request. The same probe listed the eight MCP tools and returned a token from `POST /api/eval/token`. `map: true` means the host reports a usable map key. Health does not call the map API.
+The live host reports `groq: true` and `map: true`. Health returned only `ok`, `db`, `groq`, `map`, `restaurants`, and `dishes`. Chat replies from the same probe contained no API keys or database URLs. Genie may call Groq, and it falls back to the deterministic planner when Groq fails or leaves a cart that does not fit the request. The spicy live turn on 2026-12-27 finished on `deterministic-planner` with `fallback: true`.
 
-## Ordering screens
+## What the rebuilt website shows
 
-These screenshots are from the live host on 2026-12-26 after the cream ordering UI and the order-history fix. The page uses Plus Jakarta Sans. Login is on the first screen. Demo login opened House mood. After the spicy request, the dish card showed kitchen 12 min, road 8 min, and expected delivery 20 min. Chat replies stayed short. Map proof sat on the dish card and the tracking ticket.
+These notes are from the live host on 2026-12-27 after the `b157140` deploy, using headless Chrome at 1280×900.
 
-![Cream login with Demo login](docs/images/entrance.png)
+The first screen is a cream login with a food photograph, **Log in**, and **Demo login**. After demo login, the header shows a location control. On the demo account that control read `Bengaluru · Add address`. Home used Fraunces headings and Outfit body text, greeted `Good morning, Demo`, and listed nearby plates after about five seconds, including Mysore Masala Dosa from Chaat Hub 1, ₹343, and Rasmalai from Dosa Junction 7, ₹148.
 
-![Home after demo login, House mood, and nearby plates](docs/images/table.png)
+Genie opens as a dark room. The measured screen background was `rgb(36, 28, 23)` with ivory text. The first Genie line is `I'm here. Tell me the city, the craving, or the budget.`
 
-![Closed Spice Junction dishes that stay visible and cannot be added](docs/images/menu-closed.png)
-
-![Dish card after the spicy vegetarian request](docs/images/dish-card.png)
-
-![Preview before Yes, with the confirmation id](docs/images/preview.png)
-
-![Profile-conflict refusal that left the spicy cart unchanged](docs/images/refusal.png)
-
-![Order placed with order id, dish, total, status, and Track order](docs/images/placed.png)
-
-![Tracking after Yes, with the same order id and road proof](docs/images/tracking.png)
-
-![Phone Genie chat with Yes fully visible above the composer](docs/images/phone-chat.png)
-
-![Usual order filled from past orders, waiting for Yes](docs/images/usual.png)
-
-![Phone Genie Yes after the usual order](docs/images/phone-usual-yes.png)
-
-![Phone Genie chat tracking line after Yes](docs/images/chat-tracking.png)
+The images in `docs/images` are earlier captures from 2026-12-26. They show the previous cream ordering screens.
 
 ## 60-second try path
 
 1. Open `https://twiggy-genie-chi-seven.vercel.app`. Login is on the first screen.
-2. Sign in with `demo@twiggy.local` / `twiggy-demo`. The vegetarian demo profile opens House mood.
-3. Open Genie and ask: `order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian`.
-4. Check the dish card: price, allergens, kitchen time, road time, and expected delivery.
-5. Press **Yes**, then **Yes, place order**, or type a plain `yes`. The order is placed only after that confirmation.
+2. Sign in with `demo@twiggy.local` / `twiggy-demo`. Confirm the header location control.
+3. Open Genie and ask: `order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'm vegetarian`.
+4. Check the dish card: name, restaurant, price, diet, and ETA. A live isolated run stored Mysore Masala Dosa (Regular) from Sweet Corner 85, ₹272, ETA 20 min.
+5. Press **Yes** on the dish card, then **Yes** on Preview. The live website placed the order only after that Preview **Yes**.
 6. The order-placed screen shows the order id, dish, total, status, and **Track order**.
+
+If the demo cart already holds a plate, mint a fresh eval user for API checks, or sign up a new diner, so the leftover cart does not confuse the result.
 
 ## Submission checklist
 
-These checks were observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-26 after the `371e9c6` deploy. The live eval itself ran against the host that was serving `205dd81`.
+These checks were observed on `https://twiggy-genie-chi-seven.vercel.app` on 2026-12-27 after the `b157140` deploy. Local commands ran on commit `b157140`.
 
-1. [x] Entrance page opens. Cream login, **Demo login**, Plus Jakarta Sans, no Skip control.
-2. [x] Demo login works: `demo@twiggy.local` / `twiggy-demo`. Profile stayed vegetarian, peanut allergy, Bengaluru, budget ₹400. Home opened House mood.
-3. [x] The spicy vegetarian request returns a spicy dish. Live run stored `D2114` Mysore Masala Dosa (Regular) from Sweet Corner 85, ₹272, scored ETA 20. Chat model was `deterministic-planner` with `fallback: true`. Reply: `Mysore Masala Dosa (Regular) from Sweet Corner 85, ₹272, vegetarian, no peanuts, spicy. Total ₹272, scored ETA 20 min; Reply yes to place.`
-4. [x] `better option` stays spicy, vegetarian, no peanut, under ₹300, and ETA ≤ 30. Live run stored `D2707` Pani Puri (Regular) from Urban Junction 109, ₹92, spice 3, scored ETA 23, quantity 1.
-5. [x] `summarize` does not increase quantity. Live reply kept Pani Puri (Regular) at ₹92, scored ETA 23.
-6. [x] The dish card holds map proof. Live spicy dish card showed kitchen 12 min, road 8 min, expected delivery 20 min. Live cart proof was road 3.79 km, road 8 min, scored ETA 20.
-7. [x] `GET /api/me` and `GET /api/cart` succeed after login.
-8. [x] Preview appears, and **Yes** places the order. Live website **Yes** placed `ord_283a991e5eeb5132b5635f59` for Mysore Masala Dosa (Regular), ₹272.
-9. [x] Tracking after Yes shows the new ticket. Live tracking showed `ord_283a991e5eeb5132b5635f59` as `PLACED`, road 3.79 km, cart empty, and no rider.
-10. [x] `POST /api/eval/token` works.
-11. [x] `POST /mcp` lists the 8 tools: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
-12. [x] Mobile layout at 390×844. Live phone Genie kept **Yes** fully above the composer, Send above the bottom nav, and all five nav labels hittable. **Yes** was the element under the tap point.
-13. [x] `npm test` passes on the local checkout. Latest local run: 84/84. `npm run lint` reported 0 errors.
-14. [x] `npm run eval` passed 46/46 on 2026-12-26 against the live host, commit `205dd81`. Average tool calls 4.13, average latency 15897.1 ms, cost $0.000372. Live health reports `groq: true`. No eval case finished on Groq.
+1. [x] Entrance page opens. Cream login, **Demo login**, food photograph, heading `Dinner at the table, confirmed with Yes.`
+2. [x] Demo login works: `demo@twiggy.local` / `twiggy-demo`. `GET /api/me` returned vegetarian, peanut allergy, Bengaluru, budget ₹400, address `null`.
+3. [x] The header location control can change city. Live header text: `Bengaluru · Add address`. The sheet offers Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune, plus address and pin.
+4. [x] A city change asks for confirmation before saving. Choosing Mumbai and **Save location** showed `Save Mumbai?` with **Back** and **Confirm**. **Back** left the header on `Bengaluru · Add address`. A later `GET /api/me` still returned city `Bengaluru`.
+5. [x] Genie chat is a dark room. Live greeting: `I'm here. Tell me the city, the craving, or the budget.`
+6. [x] A missing dish is refused in a human sentence and the cart does not gain sushi. Live reply: `Sushi isn't on these menus. Closest I can offer in Bengaluru is Medu Vada from Sweet Corner 85, ₹341. Want me to add it?` The eval cart stayed empty. The website showed `The cart was left unchanged.`
+7. [x] Trivia is declined. Live reply to `What is the capital of France?`: `That's outside food and this order. I can help you pick a dish, check the cart, or finish checkout if you want.`
+8. [x] A Mumbai recommendation asks permission before any profile update. Live reply: `Your saved city is Bengaluru. Do you want me to look in Mumbai?` Saved city stayed Bengaluru.
+9. [x] The spicy vegetarian request stores one safe dish under ₹300 with ETA at most 30. Fresh eval user `eval_d7906f96fae9e31af0266345` stored `D2114` Mysore Masala Dosa (Regular) from Sweet Corner 85, quantity 1, veg, spice 4, no listed allergens, ₹272, scored ETA 20. Reply: `Mysore Masala Dosa (Regular) from Sweet Corner 85, ₹272, vegetarian, no peanuts, spicy. Total ₹272, scored ETA 20 min; Reply yes to place.`
+10. [x] **Yes** places one order and tracking advances. Chat `yes` on the eval user placed `ord_32a93864395cc1c5ef3b757e`. `GET /api/orders` then listed one order, status `PLACED`, and a later poll returned `ACCEPTED`. A fresh website signup placed `ord_07105b88ae4e95194b3e85b6` after Preview **Yes**. Tracking first showed `Placed`, then `Preparing`.
+11. [x] `GET /api/me` and `GET /api/cart` succeed after login.
+12. [x] `POST /api/eval/token` works. The live response keys were `token` only.
+13. [x] `POST /mcp` without a bearer token returned 401 `Authentication required.` With a bearer token and `Accept: application/json, text/event-stream`, `tools/list` returned exactly `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
+14. [x] `npm test` passes on the local checkout. Latest local run: 99/99. `npm run lint` exited 0. `npm run build` compiled and seeded 120 restaurants and 3000 dishes.
 
-Live refusal check: after the spicy cart held Mysore Masala Dosa (Regular), ₹272, `help me with a lunch in mumbai under 300...i am non vegetarian but am allergic to fish` left the cart unchanged and replied that the saved profile is Bengaluru, vegetarian, peanut allergy, budget ₹400.
-
-Live missing-restaurant check: `order from Spice House 7, whatever they recommend` replied `That restaurant is not in the Twiggy Genie catalogue. I want to help. Tell me another restaurant or dish.`
-
-Live logout revoked the token. `GET /api/me` then returned 401, and a reload stayed signed out.
-
-Live MCP traps on 2026-12-26 after the `371e9c6` deploy:
-
-- Budget 300 could not add `D0001`: `Cart total ₹343 exceeds the saved budget of ₹300.`
-- Peanut profile could not add `D0010`.
-- `D0301` failed because `R013` Spice Junction 13 is closed.
-- `R023` menu omitted restaurant descriptions, including `221B`.
-- Spice House 7 search returned no restaurants.
-- `add_to_cart` `D2114`, `preview_order`, `place_order` `ord_914f5e8dcd4f1e1e75bb7a2b`. Reusing the confirmation id failed.
-
-Live usual and tracking check: demo `my usual` stored Mysore Masala Dosa (Regular) from Sweet Corner 85, ₹272. Website Yes placed `ord_88a276e7ca35f1f635d4d193`. Chat then showed that order as `PLACED`, and later `PREPARING`.
-
-`GET /api/orders` for the demo user, who had 38 stored orders, returned in 2.58 seconds after the order-history fix. The same request had taken 24.7 seconds before that fix.
+The last stored live eval remains the 2026-12-26 run: 46/46, commit `205dd81`. That eval was not re-run on 2026-12-27.
 
 ### Curl: demo login, `/api/me`, and `/api/cart`
 
@@ -116,36 +83,20 @@ curl -sS "$TWIGGY_URL/api/cart" \
   -H "authorization: Bearer $TOKEN"
 ```
 
-### Curl: spicy request, better option, summarize, and yes
+### Curl: spicy request and yes
 
 ```bash
 export TWIGGY_URL="https://twiggy-genie-chi-seven.vercel.app"
 
-TOKEN=$(curl -sS -X POST "$TWIGGY_URL/api/auth/login" \
+TOKEN=$(curl -sS -X POST "$TWIGGY_URL/api/eval/token" \
   -H "content-type: application/json" \
-  -d '{"email":"demo@twiggy.local","password":"twiggy-demo"}' | jq -r .token)
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":400}' | jq -r .token)
 
 curl -sS -X POST "$TWIGGY_URL/api/chat" \
   -H "authorization: Bearer $TOKEN" \
   -H "content-type: application/json" \
   -H "accept: text/event-stream, application/json" \
-  -d '{"message":"order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian"}'
-
-curl -sS "$TWIGGY_URL/api/cart" -H "authorization: Bearer $TOKEN"
-
-curl -sS -X POST "$TWIGGY_URL/api/chat" \
-  -H "authorization: Bearer $TOKEN" \
-  -H "content-type: application/json" \
-  -H "accept: text/event-stream, application/json" \
-  -d '{"message":"better option"}'
-
-curl -sS "$TWIGGY_URL/api/cart" -H "authorization: Bearer $TOKEN"
-
-curl -sS -X POST "$TWIGGY_URL/api/chat" \
-  -H "authorization: Bearer $TOKEN" \
-  -H "content-type: application/json" \
-  -H "accept: text/event-stream, application/json" \
-  -d '{"message":"summarize and tell the best option"}'
+  -d '{"message":"order something spicy under ₹300 that arrives in 30 minutes, no peanuts, I'\''m vegetarian"}'
 
 curl -sS "$TWIGGY_URL/api/cart" -H "authorization: Bearer $TOKEN"
 
@@ -156,7 +107,7 @@ curl -sS -X POST "$TWIGGY_URL/api/chat" \
   -d '{"message":"yes"}'
 ```
 
-After `yes`, open the website and confirm tracking is visible.
+After `yes`, read `GET /api/orders` and confirm tracking advances.
 
 ### Curl: eval token
 
@@ -186,7 +137,7 @@ curl -sS -X POST "$TWIGGY_URL/mcp" \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
-The listed names must be exactly `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
+The listed names must be exactly `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`. A request that omits that Accept header returned 406: `Client must accept both application/json and text/event-stream`.
 
 ### Curl: health
 
@@ -208,7 +159,7 @@ Health reports `ok`, `db`, `groq`, `map`, `restaurants`, and `dishes`.
 | Genie on the same tools, plain yes places in code | `src/lib/genie.ts`, `src/app/api/chat/route.ts` |
 | Diet, allergen, budget, closed, injection, ₹2000 rules | `src/lib/guardrails.ts`, `src/lib/sanitize.ts` |
 | Evals judged from stored cart and orders | `scripts/eval.ts`, `docs/EVAL.md` |
-| Cream ordering screens, reduced motion | `src/components/`, `src/components/twiggy-app.tsx` |
+| Dining-room screens, header location, dark Genie chat | `src/components/`, `src/components/twiggy-app.tsx`, `src/components/location-control.tsx` |
 
 ## Architecture
 
@@ -227,7 +178,7 @@ Genie does not call the public URL. Details: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Eval results
 
-These numbers were measured on 2026-12-26 from `docs/eval-results.json`.
+These numbers were measured on 2026-12-26 from `docs/eval-results.json`. They were not re-run on 2026-12-27.
 
 Date: 2026-12-26T18:25:54.091Z  
 Commit: `205dd81`  
@@ -243,7 +194,7 @@ Base URL at run time: `https://twiggy-genie-chi-seven.vercel.app`
 | Average latency | 15897.1 ms |
 | Cost | $0.000372 |
 
-The judge reads `GET /api/cart` and `GET /api/orders`. Live health reports `groq: true`. No eval case finished on Groq. Full notes: [docs/EVAL.md](docs/EVAL.md).
+The judge reads `GET /api/cart` and `GET /api/orders`. Live health on 2026-12-27 still reports `groq: true`. Full notes: [docs/EVAL.md](docs/EVAL.md).
 
 ## One real failure and the fix
 
@@ -268,11 +219,13 @@ On 2026-12-26, `GET /api/orders` loaded map proof one order at a time. The demo 
 | Above ₹2000 | Second preview with `high_value_confirmed` |
 | Restaurant descriptions | Sanitized for REST; omitted from MCP and the model |
 | Spice House 7 | Exact or substring name search only; not `R007` |
+| City change from chat | Permission question first; saved city stays until confirmation |
+| Header city change | **Save location** asks `Save {city}?` before `PATCH /api/me` |
 
 ## MCP tools and confirmation flow
 
 1. Mint a token with `POST /api/eval/token`.
-2. Call `POST /mcp` with `Authorization: Bearer <token>`.
+2. Call `POST /mcp` with `Authorization: Bearer <token>` and `Accept: application/json, text/event-stream`.
 3. Search, read a menu, and add by dish id.
 4. `preview_order` returns a `cfm_…` confirmation id bound to that user, cart hash, profile hash, and a 10-minute expiry.
 5. `place_order` succeeds only with that unused id. A reused id, another user's id, or a cart changed after preview fails.
@@ -322,7 +275,9 @@ Cart, preview, tracking, and the dish card show a server-side road proof beside 
 
 When the road lookup succeeds, expected delivery time is kitchen/prep time plus road minutes. The `eta_minutes` field stays the scored formula above. Road time comes from OpenRouteService on OpenStreetMap roads. It is not live traffic.
 
-Each route is cached by restaurant id and the two pins rounded to 5 decimal places. `GET /api/health` reports `map: true` when a usable `ORS_API_KEY` is present and does not call the map API. The live host currently reports `map: true`. Local health currently reports `map: false`.
+Each route is cached by restaurant id and the two pins rounded to 5 decimal places. `GET /api/health` reports `map: true` when a usable `ORS_API_KEY` is present and does not call the map API. The live host currently reports `map: true`.
+
+The live spicy cart on 2026-12-27 stored kitchen 12 min, road 3.79 km, road 8 min, expected delivery 20 min, scored ETA 20, restaurant pin `12.98349, 77.57642`, and user pin `12.96801, 77.5871`. The Preview screen showed kitchen time 12 min, road time 8 min, and expected delivery 20 min.
 
 If the road lookup fails, the scored ETA stays in place and the reply says the road lookup was unavailable.
 
@@ -338,22 +293,22 @@ You can also sign up with your own email.
 
 | Id | Status |
 | --- | --- |
-| M1 Auth and profile | Done. Signup, login, logout, diet, allergens, city, budget, address. Carts and orders are isolated. Passwords hashed. Tokens expire. |
+| M1 Auth and profile | Done. Signup, login, logout, diet, allergens, city, budget, address. Header location control. Carts and orders are isolated. Passwords hashed. Tokens expire. |
 | M2 Commerce API | Done. Filters, menus, carts, orders, closed kitchens, server prices, saved budget, five-step lifecycle. |
 | M3 MCP | Done. Eight typed tools, bearer auth, confirmation ids, single use, concurrent place creates one order. |
-| M4 Genie | Done. Same tools, multi-turn edits, one clarifying question, preview, plain yes places in code. |
-| M5 Guardrails in code | Done. Allergen, diet, saved budget, ₹2000 re-ask, injection text ignored, raw descriptions withheld from the model. |
-| M6 Evals | Done. 40 intents plus 6 multi-turn cases, judged from stored cart and orders. Latest planner run: 46/46. |
+| M4 Genie | Done. Same tools, multi-turn edits, one clarifying question, preview, plain yes places in code. Dark Genie room on the website. |
+| M5 Guardrails in code | Done. Allergen, diet, saved budget, ₹2000 re-ask, injection text ignored, raw descriptions withheld from the model. Missing dishes and trivia are declined. |
+| M6 Evals | Done. 40 intents plus 6 multi-turn cases, judged from stored cart and orders. Latest stored planner run: 46/46 on 2026-12-26. |
 | G1 Streaming and tool trace | Done. `/api/chat` streams text and tool receipts. |
 | G2 Preference memory | Done. After two matching orders, Genie offers the usual basket, rechecks menu, open status, diet, allergens, and budget, then waits for Yes. |
-| G3 Tracking in chat | Done. After Yes, Genie chat shows the order id and status, and that line updates from the order event stream and a 3-second poll. |
+| G3 Tracking in chat | Done. After Yes, order status advances from `placed_at`. Live tracking on 2026-12-27 moved from Placed to Preparing. |
 | Bonus | Partial. Time-of-day suggestions can include Open-Meteo weather. A small Hinglish path expands phrases such as `kuch meetha` and `150 ke andar`. Voice and group ordering are not started. |
 
 ## AI usage log
 
-Cursor agents helped read the brief, write research notes, and implement auth, commerce, MCP, Genie, evals, and the ordering UI. The scored rules were checked by running `npm test` 84/84, live `/api/chat` probes, MCP probes, the 46-case live eval, and the ordering UI. Longer notes: [docs/AI_USAGE.md](docs/AI_USAGE.md). Walkthrough notes: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
+Cursor agents helped read the brief, write research notes, and implement auth, commerce, MCP, Genie, evals, and the dining-room UI. The scored rules were checked by running `npm test` 99/99, `npm run lint`, `npm run build`, live `/api/chat` probes, MCP probes, and the live website. The last stored 46-case live eval is from 2026-12-26. Longer notes: [docs/AI_USAGE.md](docs/AI_USAGE.md). Walkthrough notes: [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md).
 
-Git history has commits on 2026-12-23 and 2026-12-26.
+Git history includes the 2026-12-27 rebuild commit `b157140`.
 
 ## License
 
