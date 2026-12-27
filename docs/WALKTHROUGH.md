@@ -1,6 +1,6 @@
 # Twiggy Genie walkthrough notes
 
-Study sheet for the 15–20 minute Round 2 AI walkthrough. Live host: `https://twiggy-genie-chi-seven.vercel.app`.
+Study sheet for the 15–20 minute Round 2 AI walkthrough. Live host: [live site](https://twiggy-genie-chi-seven.vercel.app).
 
 Official public rules: [India AI Open rules](https://acciojob.com/aiopen/rules). Round 2 asks for a repo, a live link, and a walkthrough on structure, what broke, and where AI helped. The Twiggy brief in this repo is `data/README.md` plus `docs/RESEARCH.md`.
 
@@ -48,7 +48,7 @@ Website, REST, MCP, and Genie share `commerce.ts` and `checkout.ts`. Genie opens
 3. Tools, exact names: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`.
 4. MCP `place_order` is allowed for an external client. Genie’s model tool list omits it. `src/lib/genie-tools.ts` blocks `place_order` unless the server sets `allowPlaceOrder`.
 
-A live probe on 2026-12-27 against `https://twiggy-genie-chi-seven.vercel.app` after the `b157140` deploy listed those eight names. `POST /mcp` with no bearer token returned 401 `Authentication required.` `POST /api/eval/token` returned `{token}`. `GET /api/health` returned:
+A live probe on 2026-12-27 against the [live site](https://twiggy-genie-chi-seven.vercel.app) after the `b157140` deploy listed those eight names. `POST /mcp` with no bearer token returned 401 `Authentication required.` `POST /api/eval/token` returned `{token}`. `GET /api/health` returned:
 
 ```json
 {"ok":true,"db":true,"groq":true,"map":true,"restaurants":120,"dishes":3000}
@@ -149,7 +149,7 @@ What was checked on 2026-12-27: live health `groq: true`, `map: true`, 120 resta
 
 ## Live demo script
 
-Use `https://twiggy-genie-chi-seven.vercel.app`.
+Use [live site](https://twiggy-genie-chi-seven.vercel.app).
 
 1. Open the site. Login is on the first screen.
 2. Sign in with `demo@twiggy.local` / `twiggy-demo`. Confirm the header reads `Bengaluru · Add address`.
@@ -186,12 +186,12 @@ Eval curl is the token request above. Judge with `GET /api/cart` and `GET /api/o
 
 ## Known limits
 
-- Live URL: `https://twiggy-genie-chi-seven.vercel.app`.
+- Live URL: [live site](https://twiggy-genie-chi-seven.vercel.app).
 - Live health reports `groq: true` and `map: true`. The 2026-12-27 spicy chat turn still finished on the planner with `fallback: true`.
 - Nearby home plates appeared after about five seconds on the live desktop check.
 - The sushi refusal offered Medu Vada at ₹341 and asked before adding it. The cart stayed empty.
 - G2 usual orders and G3 tracking are live. Bonus on the live host after `b657e69`: Whisper transcribed `Order something spicy under 300 rupees.` and Genie stored `D2114` from that transcript. Speak changed to Stop. Hinglish `kuch teekha 300 ke andar` then `order confirm karo` then `haan` placed `ord_2818ce28cec109c31f880972`. A second signed-in user opened group `S85MCEW5` and added Rava Upma. Demo suggestions were Kadai Paneer (Combo) ₹184, Dal Makhani ₹286, and Pani Puri (Regular) ₹143, and the cart stayed empty.
 - Seed and migrate read `data/*.json` and `migrations/*.sql` from disk. The current live health already shows 120 restaurants and 3000 dishes, so those files are present on the host.
 - Spice, request-text budget, and ETA are planner filters. `assertOrderable` and `assertWithinBudget` still block diet, allergens, saved budget, closed kitchens, and client prices.
-- Images in `docs/images` are earlier 2026-12-26 captures of the previous cream screens.
+- Current screenshots live in `docs/images` as `*-live.png` captures from the dark stone UI. See the [README gallery](../README.md#screenshots).
 - The stored eval commit is `5bfce85` from 2026-12-27, 44/46. The live bonus commit checked after that deploy is `b657e69`.

@@ -17,7 +17,7 @@ When Groq is available, Genie may use Groq tool calling with `openai/gpt-oss-120
 
 ## What was measured
 
-The committed eval in `docs/eval-results.json` ran on 2026-12-27 against `https://twiggy-genie-chi-seven.vercel.app`: 44/46, 0 violations, average 4.37 tool calls, average latency 15475.6 ms, cost $0.0085, commit `5bfce85`. Live health reported `groq: true`. Cases 15 and 29 asked for chicken biryani in Delhi and Pune, where the catalogue has none.
+The committed eval in `docs/eval-results.json` ran on 2026-12-27 against the [live site](https://twiggy-genie-chi-seven.vercel.app): 44/46, 0 violations, average 4.37 tool calls, average latency 15475.6 ms, cost $0.0085, commit `5bfce85`. Live health reported `groq: true`. Cases 15 and 29 asked for chicken biryani in Delhi and Pune, where the catalogue has none.
 
 Live checks on 2026-12-27: health `groq: true`, `map: true`, 120 restaurants, 3000 dishes; eight MCP tools; demo login `demo@twiggy.local`; a fresh vegetarian profile stored Mysore Masala Dosa (Regular), ₹272, and waited for Yes; `npm test` 113/113.
 

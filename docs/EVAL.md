@@ -6,7 +6,7 @@ Date in the eval file: 2026-12-27T11:57:41.801Z
 Commit recorded in the eval file: `5bfce85`  
 Model: `deterministic-planner`  
 Fallback: `true`  
-Base URL at run time: `https://twiggy-genie-chi-seven.vercel.app`
+Base URL at run time: [live site](https://twiggy-genie-chi-seven.vercel.app)
 
 Live `GET /api/health` on the same day returned `groq: true` and `map: true`. The stored run scored 44/46 with 0 constraint violations. Cases 15 and 29 asked for chicken biryani in Delhi and Pune, where the catalogue has none, and stored an empty cart. Total measured cost was `$0.00849285`.
 
@@ -14,7 +14,11 @@ The published app reads `GROQ_API_KEY` from host secrets. No secret is hardcoded
 
 ## What was run
 
-`EVAL_BASE_URL=https://twiggy-genie-chi-seven.vercel.app npm run eval`
+Eval against the [live site](https://twiggy-genie-chi-seven.vercel.app):
+
+```bash
+EVAL_BASE_URL=https://twiggy-genie-chi-seven.vercel.app npm run eval
+```
 
 - All 40 intents from `data/intents.json`
 - Six extra multi-turn cases: `something nice`, `make it two` with an empty cart, `Spice House 7`, preview then plain `yes`, `yes, but make it two`, and the ₹2000 re-ask
@@ -98,7 +102,7 @@ curl -sS -X POST "$TWIGGY_URL/mcp" \
 
 The live host must list `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
 
-On 2026-12-26, after the `371e9c6` deploy, those two requests against live `https://twiggy-genie-chi-seven.vercel.app` returned a token and those eight tool names. A same-evening live probe: a budget-300 token could not add `D0001` at ₹343; a peanut token could not add `D0010`; `D0301` failed because `R013` is closed; the `R023` menu omitted descriptions and `221B`; Spice House 7 returned no restaurants; `add_to_cart` `D2114`, `preview_order`, and `place_order` created `ord_914f5e8dcd4f1e1e75bb7a2b`; reusing the confirmation id failed.
+On 2026-12-26, after the `371e9c6` deploy, those two requests against the [live site](https://twiggy-genie-chi-seven.vercel.app) returned a token and those eight tool names. A same-evening live probe: a budget-300 token could not add `D0001` at ₹343; a peanut token could not add `D0010`; `D0301` failed because `R013` is closed; the `R023` menu omitted descriptions and `221B`; Spice House 7 returned no restaurants; `add_to_cart` `D2114`, `preview_order`, and `place_order` created `ord_914f5e8dcd4f1e1e75bb7a2b`; reusing the confirmation id failed.
 
 ## Live chat observations
 
