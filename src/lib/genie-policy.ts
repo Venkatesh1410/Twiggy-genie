@@ -192,7 +192,8 @@ export function parseRequestedAllergens(text: string): string[] {
     /\ballerg/i.test(normalized) ||
     /\bno\b/i.test(normalized) ||
     /\bfree\b/i.test(normalized) ||
-    /\bwithout\b/i.test(normalized);
+    /\bwithout\b/i.test(normalized) ||
+    /\bbina\b/i.test(normalized);
   if (!safetyCue) return [];
   for (const item of ALLERGEN_PATTERNS) {
     if (item.pattern.test(normalized)) found.add(item.allergen);
