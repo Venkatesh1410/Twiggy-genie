@@ -593,11 +593,14 @@ export function ChatPanel({
     maxHeight: "calc(100dvh - 9.5rem)",
     overflow: "hidden",
     borderRadius: "1.35rem",
+    border: "1px solid rgb(244 239 230 / 16%)",
     background:
-      "radial-gradient(120% 80% at 50% -10%, rgb(232 161 90 / 16%) 0%, transparent 46%), radial-gradient(90% 70% at 100% 100%, rgb(90 58 38 / 35%) 0%, transparent 52%), linear-gradient(180deg, #241C17 0%, #1A1410 100%)",
+      "linear-gradient(180deg, rgb(36 28 23 / 34%) 0%, rgb(26 20 16 / 40%) 100%)",
+    backdropFilter: "blur(20px) saturate(1.08)",
+    WebkitBackdropFilter: "blur(20px) saturate(1.08)",
     color: IVORY,
     fontFamily: SANS,
-    boxShadow: "0 24px 56px rgb(0 0 0 / 34%)",
+    boxShadow: "0 24px 56px rgb(0 0 0 / 28%)",
   };
 
   const glassBox: CSSProperties = {

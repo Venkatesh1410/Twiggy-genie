@@ -275,6 +275,36 @@
   touch-action: manipulation;
 }
 
+.tg-home-behind-genie {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  padding: 5.6rem 1rem 2rem;
+}
+
+@media (max-width: 767px) {
+  .tg-home-behind-genie {
+    padding: 8.4rem 0.7rem 5.2rem;
+  }
+}
+
+.tg-home-behind-genie .tg-home {
+  max-width: 72rem;
+  margin: 0 auto;
+  filter: blur(11px) saturate(0.9);
+  opacity: 0.7;
+  transform: scale(1.05);
+  transform-origin: top center;
+}
+
+.genie-chat-layer {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+}
+
 .genie-room {
   background: var(--stone);
   color: var(--ivory);

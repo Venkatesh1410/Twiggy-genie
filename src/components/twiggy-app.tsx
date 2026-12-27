@@ -621,21 +621,26 @@ export function TwiggyApp() {
             </p>
           ) : null}
 
-          {screen === "home" && signedIn && user ? (
-            <HomeScreen
-              user={user}
-              cart={cart}
-              order={order}
-              onOpenMenu={() => setScreen("menu")}
-              onOpenGenie={() => setScreen("chat")}
-              onOpenCart={() => setScreen("cart")}
-              onTrack={() => setScreen("tracking")}
-              onOpenVoice={() => setScreen("chat")}
-              onVoiceTranscript={(text) => {
-                setPendingGenieMessage(text);
-                setScreen("chat");
-              }}
-            />
+          {signedIn && user && (screen === "home" || screen === "chat") ? (
+            <div
+              className={screen === "chat" ? "tg-home-behind-genie" : undefined}
+              aria-hidden={screen === "chat" ? true : undefined}
+            >
+              <HomeScreen
+                user={user}
+                cart={cart}
+                order={order}
+                onOpenMenu={() => setScreen("menu")}
+                onOpenGenie={() => setScreen("chat")}
+                onOpenCart={() => setScreen("cart")}
+                onTrack={() => setScreen("tracking")}
+                onOpenVoice={() => setScreen("chat")}
+                onVoiceTranscript={(text) => {
+                  setPendingGenieMessage(text);
+                  setScreen("chat");
+                }}
+              />
+            </div>
           ) : null}
 
           {screen === "categories" || screen === "menu" ? (
@@ -651,8 +656,8 @@ export function TwiggyApp() {
           ) : null}
 
           <div
-            className={screen === "chat" ? "genie-room block rounded-[1.35rem]" : "hidden"}
-            style={screen === "chat" ? undefined : { display: "none" }}
+            className={screen === "chat" ? "genie-chat-layer block rounded-[1.35rem]" : "hidden"}
+            style={screen === "chat" ? { position: "relative", zIndex: 1, background: "transparent" } : { display: "none" }}
           >
             <ChatPanel
               disabled={!signedIn || !sessionReady}
