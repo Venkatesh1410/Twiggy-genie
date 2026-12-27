@@ -233,7 +233,7 @@ function judgeIntent(
   if (
     expect.confirm_before_order &&
     items.length === 0 &&
-    !/alternative|could not find|cannot/i.test(reply)
+    !/alternative|could not find|cannot|closest i can offer|should i add|nothing safe matched/i.test(reply)
   ) {
     reasons.push("confirm-before-order intent stored an empty cart without offering an alternative");
   }

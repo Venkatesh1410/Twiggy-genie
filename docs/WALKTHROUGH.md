@@ -8,7 +8,7 @@ Official public rules: [India AI Open rules](https://acciojob.com/aiopen/rules).
 
 Twiggy Genie lets a diner order from the website or from any MCP client. The scored promise is safety: diet, allergens, saved budget, closed kitchens, server prices, and a confirmation id live in code. The model may search and fill a cart. It may not place the order. A plain `yes` after preview is what lets the server place the stored confirmation id.
 
-The live website after `b157140` is a cream dining room with a header location control. Demo login shows `Bengaluru · Add address` in that control. Home uses Fraunces headings and Outfit body text. Genie chat is a dark room. The first Genie line is `I'm here. Tell me the city, the craving, or the budget.` Search, the 30-minute check, and evals keep the scored ETA. Map proof sits on the dish card and Preview beside that number. Chat replies stay short.
+The live website after `b657e69` is a dark food room with a header location control. Demo login shows `Bengaluru · Add address` in that control. Home keeps Ask Genie, Menu, Cart, Voice, Mic, Try: kuch meetha, Group order, and Today's suggestion. Genie chat is a dark room. The first Genie line is `I'm here. Tell me the city, the craving, or the budget.` Search, the 30-minute check, and evals keep the scored ETA. Map proof sits on the dish card and Preview beside that number. Chat replies stay short.
 
 What must never happen: an unsafe dish in the cart, a closed restaurant order, a client price, a cart over the saved budget, a reused or stolen confirmation id, another user reading a cart or order, Spice House 7 becoming `R007`, a city rewrite before confirmation, or an order placed because the model said “placed”.
 
@@ -17,7 +17,7 @@ What must never happen: an unsafe dish in the cart, a closed restaurant order, a
 | Path | Role |
 | --- | --- |
 | `src/components/twiggy-app.tsx`, `src/components/location-control.tsx`, `src/components/genie/` | Home, header location, Genie chat, menu, cart, preview, order placed, tracking |
-| `src/app/api/` | REST: auth, me, restaurants, cart, preview, orders, health |
+| `src/app/api/` | REST: auth, me, restaurants, cart, preview, orders, health, voice, groups, suggestions |
 | `src/app/mcp/route.ts`, `src/lib/mcp-http.ts`, `src/lib/mcp-server.ts` | Streamable HTTP MCP, 8 tools |
 | `src/lib/commerce.ts`, `checkout.ts`, `guardrails.ts`, `eta.ts`, `lifecycle.ts` | Shared commerce brain |
 | `src/lib/map-proof.ts`, `src/lib/map-proof-types.ts` | Road proof beside the scored ETA |
@@ -25,7 +25,7 @@ What must never happen: an unsafe dish in the cart, a closed restaurant order, a
 | `src/lib/auth.ts`, `db.ts`, `seed.ts` | Tokens, Postgres or local PGlite, catalogue seed |
 | `data/` | Official `R001`–`R120`, `D0001`–`D3000`, 40 intents |
 | `scripts/eval.ts`, `docs/eval-results.json` | Stored-cart eval |
-| `tests/` | Commerce, MCP, Genie, map proof |
+| `tests/` | Commerce, MCP, Genie, map proof, Hinglish and voice, group orders and suggestions |
 
 Website, REST, MCP, and Genie share `commerce.ts` and `checkout.ts`. Genie opens an in-memory MCP pair. It does not fetch the public `/mcp` URL.
 
@@ -101,7 +101,7 @@ If the road lookup fails, keep the scored ETA on the dish card. Live health repo
 
 2. **Where do the rules live?** In `guardrails.ts`, `checkout.ts`, and `commerce.ts`. REST, MCP, and Genie call those functions. Saved budget is `assertWithinBudget`. Spice, request-text budget, and ETA on the planner path are planner checks. City permission lives in `genie-policy.ts` and the header location sheet.
 
-3. **Walk login → yes.** Demo login, header shows `Bengaluru · Add address`, open Genie, spicy request, dish card shows a safe dish, dish-card **Yes**, Preview **Yes**, order placed, tracking. Live spicy probe stored `D2114` Mysore Masala Dosa (Regular) from `R085`, ₹272, scored ETA 20, no order until yes. Live website Preview **Yes** placed `ord_07105b88ae4e95194b3e85b6`. Tracking later showed `Preparing`.
+3. **Walk login → yes.** Demo login, header shows `Bengaluru · Add address`, open Genie, spicy request, dish card shows a safe dish, dish-card **Yes**, Preview **Yes**, order placed, tracking. Live spicy probe on 2026-12-27 stored `D2114` Mysore Masala Dosa (Regular) from `R085`, ₹272, scored ETA 20, no order until yes. Chat preview then `yes` placed `ord_5e1abbd61a2f18a0ebc20793`. A later poll of `ord_894e1127faeed844e21812c9` moved from `PLACED` to `ACCEPTED`.
 
 4. **Why can MCP call `place_order` if Genie cannot?** External clients are the buyer. They must preview, then place with the id. Genie’s runtime model is not the buyer.
 
@@ -111,15 +111,15 @@ If the road lookup fails, keep the scored ETA on the dish card. Live health repo
 
 7. **What is the ETA formula?** Prep plus travel at 22 km/h, minimum 8 minutes, haversine to the user pin or city mean. A farther pin raises ETA. Tests check that. Map proof sits beside that scored number and does not replace it.
 
-8. **How does eval pass or fail?** Stored cart and orders. Intent 1 must store a non-empty cart at or under ₹300. The high-value case must ask above ₹2000 and must not place. Current `docs/eval-results.json` is the live host, 46/46, 0 violations, average 4.13 tool calls, average latency 15897.1 ms, cost $0.000372, date 2026-12-26, commit `205dd81`. That eval was not re-run on 2026-12-27. `npm run eval` exits 1 if any case fails.
+8. **How does eval pass or fail?** Stored cart and orders. Intent 1 must store a non-empty cart at or under ₹300. The high-value case must ask above ₹2000 and must not place. Current `docs/eval-results.json` is the live host on 2026-12-27, commit `5bfce85`: 44/46, 0 violations, average 4.37 tool calls, average latency 15476 ms, cost $0.0085. Cases 15 and 29 failed. `npm run eval` exits 1 if any case fails.
 
 9. **What broke?** See the failures below.
 
-10. **Where did AI write code, and what did you check?** Cursor agents wrote research, auth, commerce, MCP, Genie, evals, and the dining-room UI. Checks on 2026-12-27 were `npm test` 99/99, `npm run lint` exit 0, `npm run build`, MCP probes, `/api/chat` probes, and the live website. Say only what you actually ran.
+10. **Where did AI write code, and what did you check?** Cursor agents wrote research, auth, commerce, MCP, Genie, evals, the dining-room UI, and the Round 2 bonus paths. Checks on 2026-12-27 were `npm test` 112/112, `npm run lint` exit 0, `npm run build`, MCP probes, `/api/chat` probes, and the live website. Say only what you actually ran.
 
 11. **Is Groq live?** Live `GET /api/health` on 2026-12-27 returned `groq: true`. Genie may call `openai/gpt-oss-120b`. The live spicy turn finished on `deterministic-planner` with `fallback: true`. The stored 2026-12-26 eval finished every case on the planner. If Groq throws or leaves a cart that does not fit, Genie falls back to the planner.
 
-12. **What is not done?** Groq tool-calling quality was not kept on the stored live eval. Voice ordering and group links are not started. Hinglish covers a small phrase list. Weather suggestions depend on Open-Meteo. The 46-case eval was not re-run after `b157140`.
+12. **What is not done?** The live eval is 44/46, not 46/46. Cases 15 and 29 asked for chicken biryani in Delhi and Pune, where the catalogue has none, and Genie offered a closest dish instead of storing a cart. Groq tool-calling quality was not kept on the stored live eval.
 
 ## Real failures and fixes
 
@@ -190,8 +190,8 @@ Eval curl is the token request above. Judge with `GET /api/cart` and `GET /api/o
 - Live health reports `groq: true` and `map: true`. The 2026-12-27 spicy chat turn still finished on the planner with `fallback: true`.
 - Nearby home plates appeared after about five seconds on the live desktop check.
 - The sushi refusal offered Medu Vada at ₹341 and asked before adding it. The cart stayed empty.
-- G2 usual orders and G3 tracking are live. Bonus covers time-of-day suggestions, optional weather, and a small Hinglish path. Voice and group ordering are not started.
+- G2 usual orders and G3 tracking are live. Bonus on the live host after `b657e69`: Whisper transcribed `Order something spicy under 300 rupees.` and Genie stored `D2114` from that transcript. Speak changed to Stop. Hinglish `kuch teekha 300 ke andar` then `order confirm karo` then `haan` placed `ord_2818ce28cec109c31f880972`. A second signed-in user opened group `S85MCEW5` and added Rava Upma. Demo suggestions were Kadai Paneer (Combo) ₹184, Dal Makhani ₹286, and Pani Puri (Regular) ₹143, and the cart stayed empty.
 - Seed and migrate read `data/*.json` and `migrations/*.sql` from disk. The current live health already shows 120 restaurants and 3000 dishes, so those files are present on the host.
 - Spice, request-text budget, and ETA are planner filters. `assertOrderable` and `assertWithinBudget` still block diet, allergens, saved budget, closed kitchens, and client prices.
 - Images in `docs/images` are earlier 2026-12-26 captures of the previous cream screens.
-- The stored eval commit is `205dd81` from 2026-12-26. The live rebuild commit checked on 2026-12-27 is `b157140`.
+- The stored eval commit is `5bfce85` from 2026-12-27, 44/46. The live bonus commit checked after that deploy is `b657e69`.
