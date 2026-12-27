@@ -150,7 +150,7 @@ async function getHandle(): Promise<DbHandle> {
 }
 
 async function migrate(handle: DbHandle): Promise<void> {
-  const files = ["001_init.sql", "002_genie.sql", "003_constraints.sql"];
+  const files = ["001_init.sql", "002_genie.sql", "003_constraints.sql", "004_group_orders.sql"];
   await handle.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       id TEXT PRIMARY KEY,
