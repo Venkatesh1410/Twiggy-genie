@@ -513,6 +513,11 @@ export function ChatPanel({
                 : item,
             ),
           );
+          if (info.profile_prompt && typeof info.profile_prompt === "object") {
+            window.dispatchEvent(
+              new CustomEvent("twiggy-profile-prompt", { detail: info.profile_prompt }),
+            );
+          }
         },
       });
       const finished =
@@ -719,11 +724,6 @@ export function ChatPanel({
         {busy ? (
           <p role="status" style={{ ...noteCard, fontWeight: 500 }}>
             Genie is checking the kitchen and the cart…
-          </p>
-        ) : null}
-        {refused && !busy ? (
-          <p role="status" style={{ ...noteCard, fontWeight: 500 }}>
-            The cart was left unchanged.
           </p>
         ) : null}
         {error ? (

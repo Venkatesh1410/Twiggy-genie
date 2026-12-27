@@ -335,7 +335,7 @@ export type ChatStreamHandlers = {
   onText: (chunk: string) => void;
   onTrace: (trace: ToolTrace) => void;
   onPreview?: (preview: PreviewState) => void;
-  onDone?: (info: { model?: string; fallback?: boolean }) => void;
+  onDone?: (info: { model?: string; fallback?: boolean; profile_prompt?: unknown }) => void;
 };
 
 function parseMaybeJson(value: string): unknown {
@@ -368,6 +368,7 @@ function handleChatPayload(payload: unknown, handlers: ChatStreamHandlers) {
     handlers.onDone?.({
       model: str(rec.model) ?? undefined,
       fallback: typeof rec.fallback === "boolean" ? rec.fallback : undefined,
+      profile_prompt: rec.profile_prompt,
     });
     return;
   }

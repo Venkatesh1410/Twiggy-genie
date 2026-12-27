@@ -38,7 +38,38 @@ export type ParsedRequest = {
   requestedDiet: Diet | null;
   requestedCity: string | null;
   requestedAllergens: string[];
+  requestedAddress: string | null;
+  budgetNamed: boolean;
+  requestedBudget: number | null;
+  anyPrice: boolean;
   wantsNonVeg: boolean;
+};
+
+export type ProfilePromptField = "city" | "diet" | "budget" | "address" | "allergens";
+
+export type ProfilePrompt = {
+  type: "profile_prompt";
+  current: {
+    name: string | null;
+    city: string | null;
+    diet: Diet;
+    budget: number | null;
+    address: string | null;
+    allergens: string[];
+  };
+  requested: {
+    city?: string;
+    diet?: Diet;
+    budget?: number | null;
+    address?: string;
+    allergens?: string[];
+  };
+  changed: ProfilePromptField[];
+};
+
+export type ProfileHandoff = {
+  prompt: ProfilePrompt;
+  reply: string;
 };
 
 export type ProfileConflict = {
@@ -48,6 +79,9 @@ export type ProfileConflict = {
 } | {
   conflict: false;
 };
+
+export const DELHI_NONVEG_PROFILE_REPLY =
+  "Delhi and non-veg are different from your saved profile. I left the cart as it is. You can update the profile here.";
 
 export type SavedConstraints = {
   dish: string | null;
@@ -166,6 +200,155 @@ export function parseRequestedAllergens(text: string): string[] {
   return [...found];
 }
 
+export function parseAnyPrice(text: string): boolean {
+  const normalized = normalizeMessage(text);
+  return (
+    /\b(?:of\s+)?any\s+price\b/i.test(normalized) ||
+    /\bany\s+budget\b/i.test(normalized) ||
+    /\bno\s+(?:price|budget)\s+(?:limit|cap)\b/i.test(normalized)
+  );
+}
+
+export function parseNamedBudget(text: string): { named: boolean; budget: number | null } {
+  const normalized = normalizeMessage(text);
+  if (parseAnyPrice(normalized)) return { named: true, budget: null };
+  const match = normalized.match(
+    /\b(?:my\s+)?budget(?:\s+is|\s+of)?\s*(?:₹|rs\.?|inr)?\s*(\d+)/i,
+  );
+  if (match?.[1]) return { named: true, budget: Number(match[1]) };
+  return { named: false, budget: null };
+}
+
+export function parseRequestedAddress(text: string): string | null {
+  const normalized = normalizeMessage(text);
+  const match = normalized.match(
+    /\b(?:deliver(?:y)?\s+to|my\s+address\s+is|address(?:\s+is|:)?)\s+(.+)$/i,
+  );
+  const value = match?.[1]?.replace(/[?!.,]+$/g, "").trim() ?? "";
+  return value || null;
+}
+
+function sameAddress(left: string | null | undefined, right: string | null | undefined): boolean {
+  return (left ?? "").trim().toLowerCase() === (right ?? "").trim().toLowerCase();
+}
+
+function orderCapWithinSavedBudget(parsed: ParsedRequest, user: UserProfile): boolean {
+  if (!parsed.statedPrice || parsed.anyPrice || parsed.budgetNamed) return false;
+  if (parsed.maxPrice == null) return false;
+  if (user.budget == null) return true;
+  return parsed.maxPrice <= user.budget;
+}
+
+function spokenProfileFields(changed: ProfilePromptField[], requested: ProfilePrompt["requested"]): string[] {
+  return changed.map((field) => {
+    if (field === "city") return requested.city ?? "city";
+    if (field === "diet") return dietLabel(requested.diet);
+    if (field === "budget") return requested.budget == null ? "any price" : `budget ₹${requested.budget}`;
+    if (field === "address") return "address";
+    const allergens = requested.allergens ?? [];
+    if (allergens.length === 1) return `${allergens[0]!.replace(/_/g, " ")} allergy`;
+    if (allergens.length > 1) {
+      return `${allergens.map((item) => item.replace(/_/g, " ")).join(", ")} allergies`;
+    }
+    return "allergens";
+  });
+}
+
+function joinSpokenFields(labels: string[]): string {
+  if (labels.length === 0) return "Those details";
+  if (labels.length === 1) return labels[0]!;
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]}`;
+  return `${labels.slice(0, -1).join(", ")}, and ${labels[labels.length - 1]}`;
+}
+
+function capitalizeSpoken(value: string): string {
+  if (!value) return value;
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
+
+export function profileHandoffReply(prompt: ProfilePrompt): string {
+  const delhiNonVeg =
+    prompt.requested.city === "Delhi" &&
+    prompt.requested.diet === "nonveg" &&
+    prompt.changed.includes("city") &&
+    prompt.changed.includes("diet") &&
+    prompt.changed.every((field) => field === "city" || field === "diet" || field === "budget");
+  if (delhiNonVeg) return DELHI_NONVEG_PROFILE_REPLY;
+  const labels = spokenProfileFields(prompt.changed, prompt.requested);
+  const named = capitalizeSpoken(joinSpokenFields(labels));
+  const verb = labels.length === 1 ? "is" : "are";
+  return `${named} ${verb} different from your saved profile. I left the cart as it is. You can update the profile here.`;
+}
+
+export function profileHandoff(parsed: ParsedRequest, user: UserProfile): ProfileHandoff | null {
+  if (parsed.wantsStatus) return null;
+
+  const requested: ProfilePrompt["requested"] = {};
+  const changed: ProfilePromptField[] = [];
+
+  if (parsed.requestedCity) {
+    requested.city = parsed.requestedCity;
+    if (!user.city || parsed.requestedCity.toLowerCase() !== user.city.toLowerCase()) {
+      changed.push("city");
+    }
+  }
+
+  if (parsed.requestedDiet) {
+    requested.diet = parsed.requestedDiet;
+    if (parsed.requestedDiet !== user.diet) changed.push("diet");
+  }
+
+  let budgetDiffers = false;
+  let requestedBudget: number | null | undefined;
+
+  if (parsed.budgetNamed || parsed.anyPrice) {
+    requestedBudget = parsed.anyPrice ? null : parsed.requestedBudget;
+    budgetDiffers = requestedBudget !== user.budget;
+  } else if (parsed.statedPrice && parsed.maxPrice != null && !orderCapWithinSavedBudget(parsed, user)) {
+    requestedBudget = parsed.maxPrice;
+    budgetDiffers = parsed.maxPrice !== user.budget;
+  }
+
+  if (requestedBudget !== undefined) {
+    requested.budget = requestedBudget;
+    if (budgetDiffers) changed.push("budget");
+  }
+
+  if (parsed.requestedAddress) {
+    requested.address = parsed.requestedAddress;
+    if (!sameAddress(parsed.requestedAddress, user.address)) changed.push("address");
+  }
+
+  if (parsed.requestedAllergens.length) {
+    requested.allergens = parsed.requestedAllergens;
+    const savedAllergens = user.allergens.map(normalizeAllergen);
+    const namedAllergens = parsed.requestedAllergens.map(normalizeAllergen);
+    const alreadyCovered = namedAllergens.every((item) => savedAllergens.includes(item));
+    const allergyStatement = /\ballerg/i.test(parsed.normalized);
+    // "no peanuts" can tighten this order. A named allergy the profile does not already list is a profile difference.
+    if (!alreadyCovered && (allergyStatement || changed.length > 0)) {
+      changed.push("allergens");
+    }
+  }
+
+  if (changed.length === 0) return null;
+
+  const prompt: ProfilePrompt = {
+    type: "profile_prompt",
+    current: {
+      name: user.name,
+      city: user.city,
+      diet: user.diet,
+      budget: user.budget,
+      address: user.address,
+      allergens: [...user.allergens],
+    },
+    requested,
+    changed,
+  };
+  return { prompt, reply: profileHandoffReply(prompt) };
+}
+
 export function profileSummary(user: UserProfile): string {
   const allergens = user.allergens.length
     ? `${user.allergens.map((item) => item.replace(/_/g, " ")).join(", ")} allergy`
@@ -174,39 +357,13 @@ export function profileSummary(user: UserProfile): string {
   return `${user.city ?? "unknown city"}, ${dietLabel(user.diet)}, ${allergens}, ${budget}`;
 }
 
-function requestSummary(parsed: ParsedRequest): string {
-  const parts: string[] = [];
-  if (parsed.requestedCity) parts.push(parsed.requestedCity);
-  if (parsed.requestedDiet) parts.push(dietLabel(parsed.requestedDiet));
-  if (parsed.requestedAllergens.length) {
-    parts.push(`${parsed.requestedAllergens.map((item) => item.replace(/_/g, " ")).join(", ")} allergy`);
-  }
-  if (parsed.maxPrice != null && parsed.statedPrice) parts.push(`under ₹${parsed.maxPrice}`);
-  if (parsed.dish) parts.push(parsed.dish);
-  if (/\blunch\b/i.test(parsed.normalized)) parts.push("lunch");
-  if (/\bdinner\b/i.test(parsed.normalized)) parts.push("dinner");
-  if (parts.length === 0) parts.push(parsed.normalized);
-  return parts.join(", ");
-}
-
 export function profileConflict(parsed: ParsedRequest, user: UserProfile): ProfileConflict {
-  if (parsed.wantsStatus) return { conflict: false };
-  const reasons: string[] = [];
-  // A different city is a permission question, not a silent profile rewrite.
-  if (parsed.requestedDiet && parsed.requestedDiet !== user.diet) {
-    reasons.push("diet");
-  }
-  // A tighter chat allergy still uses the saved list. It does not rewrite the profile.
-  if (reasons.length === 0) return { conflict: false };
-
-  const vegNonVeg = (user.diet === "veg" || user.diet === "jain") && parsed.requestedDiet === "nonveg";
-  const help = vegNonVeg
-    ? "Genie wants to help with a vegetarian dish."
-    : "Genie wants to help after the profile is updated or you order within the profile.";
+  const handoff = profileHandoff(parsed, user);
+  if (!handoff) return { conflict: false };
   return {
     conflict: true,
-    reasons,
-    reply: `Your saved profile is ${profileSummary(user)}. You asked for ${requestSummary(parsed)}; ${help}`,
+    reasons: handoff.prompt.changed,
+    reply: handoff.reply,
   };
 }
 
@@ -468,6 +625,9 @@ export function parseRequest(text: string, user: UserProfile): ParsedRequest {
   const requestedDiet = parseRequestedDiet(normalized);
   const requestedCity = parseRequestedCity(normalized);
   const requestedAllergens = parseRequestedAllergens(normalized);
+  const requestedAddress = parseRequestedAddress(normalized);
+  const namedBudget = parseNamedBudget(normalized);
+  const anyPrice = parseAnyPrice(normalized);
 
   return {
     raw,
@@ -493,6 +653,10 @@ export function parseRequest(text: string, user: UserProfile): ParsedRequest {
     requestedDiet,
     requestedCity,
     requestedAllergens,
+    requestedAddress,
+    budgetNamed: namedBudget.named,
+    requestedBudget: namedBudget.named ? namedBudget.budget : null,
+    anyPrice,
     wantsNonVeg: requestedDiet === "nonveg",
   };
 }

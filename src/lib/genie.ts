@@ -1,13 +1,10 @@
-import { getUserById, updateProfile } from "./auth";
+import { getUserById } from "./auth";
 import { getCart } from "./commerce";
-import { CITY_PINS } from "./eta";
 import {
   DISH_NOT_IN_CATALOGUE,
   HIGH_VALUE_LIMIT,
   RESTAURANT_NOT_IN_CATALOGUE,
   cartFitsRequest,
-  cityConfirmReply,
-  cityPermissionReply,
   constraintsFrom,
   hasFreshConstraints,
   isAmbiguousAck,
@@ -20,10 +17,9 @@ import {
   normalizeMessage,
   offTopicReply,
   parseRequest,
-  pendingCityFlow,
-  profileConflict,
-  requestedCityDiffers,
+  profileHandoff,
   shouldAskClarifyingQuestion,
+  type ProfilePrompt,
 } from "./genie-policy";
 import { estimateGroqCostUsd, llmEnabled, runLlmTurn, type LlmUsage } from "./genie-llm";
 import {
@@ -60,6 +56,7 @@ export type GenieTurnResult = {
   usage: LlmUsage;
   cost_usd: number;
   fallback: boolean;
+  profile_prompt: ProfilePrompt | null;
 };
 
 function emptyUsage(): LlmUsage {
@@ -93,8 +90,8 @@ export async function runGenieTurn(input: {
   };
 
   const session = await loadGenieSession(input.user.id);
-  let user = (await getUserById(input.user.id)) ?? input.user;
-  let mcp = new GenieMcpSession(user);
+  const user = (await getUserById(input.user.id)) ?? input.user;
+  const mcp = new GenieMcpSession(user);
   let toolCalls = 0;
   const countingEmit = (event: GenieEvent) => {
     if (event.type === "tool_call") toolCalls += 1;
@@ -106,49 +103,25 @@ export async function runGenieTurn(input: {
   let usage = emptyUsage();
   let fallback = !llmEnabled();
   let placed = false;
+  let profilePrompt: ProfilePrompt | null = null;
 
   try {
     await mcp.open();
     const cartResult = await mcp.call("view_cart", {});
     const cart = cartResult.cart ?? (await getCart(user));
     const openingParsed = await parseTurn(input.message, user);
-    const cityPending = pendingCityFlow(session.last_question);
+    const openingHandoff = profileHandoff(openingParsed, user);
     const catalogueMiss =
       !isPlainYes(input.message) &&
       !isPlainNo(input.message) &&
       !isStatusQuestion(input.message) &&
-      !profileConflict(openingParsed, user).conflict &&
-      !requestedCityDiffers(openingParsed, user) &&
-      !cityPending &&
+      !openingHandoff &&
       !isOffTopicQuestion(input.message, openingParsed) &&
       !isAmbiguousAck(input.message)
         ? await catalogueMissForTurn(mcp, countingEmit, input.message, user)
         : null;
 
-    if (
-      cityPending &&
-      (isPlainYes(input.message) ||
-        isPlainNo(input.message) ||
-        openingParsed.statedPrice ||
-        /^(yes|no)\b/i.test(normalizeMessage(input.message)))
-    ) {
-      const handled = await handleCityFlow({
-        user,
-        message: input.message,
-        pending: cityPending,
-        mcp,
-        emit: countingEmit,
-      });
-      text = handled.text;
-      if (handled.user.id === user.id && handled.user.city !== user.city) {
-        user = handled.user;
-        await mcp.close();
-        mcp = new GenieMcpSession(user);
-        await mcp.open();
-      } else {
-        user = handled.user;
-      }
-    } else if (session.awaiting === "yes" && isPlainYes(input.message) && session.confirmation_id) {
+    if (session.awaiting === "yes" && isPlainYes(input.message) && session.confirmation_id) {
       text = await placeStoredOrder(mcp, countingEmit, session.confirmation_id);
       placed = /is placed/.test(text);
       session.confirmation_id = null;
@@ -166,13 +139,10 @@ export async function runGenieTurn(input: {
       const answered = await answerStatusQuestion({ mcp, emit: countingEmit, cart, user });
       text = answered.text;
       // Status questions must not search, replace the cart, or drop a pending yes.
-    } else if (profileConflict(openingParsed, user).conflict) {
-      const conflict = profileConflict(openingParsed, user);
-      text = conflict.conflict ? conflict.reply : "";
-      // Saved diet wins. Do not search, add, remove, or preview.
-    } else if (requestedCityDiffers(openingParsed, user) && user.city && openingParsed.requestedCity) {
-      text = cityPermissionReply(user.city, openingParsed.requestedCity);
-      // Ask before looking in another city or changing the saved profile.
+    } else if (openingHandoff) {
+      text = openingHandoff.reply;
+      profilePrompt = openingHandoff.prompt;
+      // Chat never rewrites the saved profile. Leave the cart as it is.
     } else if (isOffTopicQuestion(input.message, openingParsed)) {
       text = offTopicReply();
     } else if (
@@ -353,13 +323,11 @@ export async function runGenieTurn(input: {
 
     const rawParsed = await parseTurn(input.message, user);
     const latest = mergeConstraints(rawParsed, session.constraints);
-    const conflicted = profileConflict(rawParsed, user).conflict;
+    const conflicted = Boolean(profileHandoff(rawParsed, user));
     if (
       rawParsed.wantsStatus ||
       isStatusQuestion(input.message) ||
       conflicted ||
-      Boolean(cityPending) ||
-      requestedCityDiffers(rawParsed, user) ||
       isOffTopicQuestion(input.message, rawParsed) ||
       isAmbiguousAck(input.message) ||
       Boolean(catalogueMiss) ||
@@ -380,7 +348,7 @@ export async function runGenieTurn(input: {
         spiceMax: latest.spiceMax,
       };
     }
-    text = shortenReply(text).replace(/\s*The planner is answering\.?/gi, "").trim();
+    text = (profilePrompt ? text : shortenReply(text)).replace(/\s*The planner is answering\.?/gi, "").trim();
     session.messages.push({ role: "user", content: input.message });
     session.messages.push({ role: "assistant", content: text });
     session.last_question = text.includes("?") ? text : session.last_question;
@@ -397,6 +365,7 @@ export async function runGenieTurn(input: {
       model,
       fallback,
       cost_usd: usage.total_tokens ? estimateGroqCostUsd(usage) : 0,
+      profile_prompt: profilePrompt,
     });
 
     return {
@@ -409,6 +378,7 @@ export async function runGenieTurn(input: {
       usage,
       cost_usd: usage.total_tokens ? estimateGroqCostUsd(usage) : 0,
       fallback,
+      profile_prompt: profilePrompt,
     };
   } finally {
     await mcp.close();
@@ -511,66 +481,6 @@ async function catalogueMissForTurn(
   if (!parsed.dish && !parsed.restaurantQuery) return null;
   if (parsed.wantsBetter || parsed.wantsSummary || parsed.wantsBest || parsed.wantsStatus) return null;
   return catalogueMissReply({ mcp, emit, parsed, user });
-}
-
-async function handleCityFlow(input: {
-  user: UserProfile;
-  message: string;
-  pending: NonNullable<ReturnType<typeof pendingCityFlow>>;
-  mcp: GenieMcpSession;
-  emit: (event: GenieEvent) => void;
-}): Promise<{ text: string; user: UserProfile }> {
-  const yes = isPlainYes(input.message) || /^yes\b/i.test(normalizeMessage(input.message));
-  const no = isPlainNo(input.message) || /^no\b/i.test(normalizeMessage(input.message));
-  const savedCity = input.user.city ?? "your saved city";
-
-  if (input.pending.stage === "permission") {
-    if (yes) {
-      return {
-        text: cityConfirmReply(input.pending.requestedCity, input.user.budget == null),
-        user: input.user,
-      };
-    }
-    if (no) {
-      return {
-        text: `I'll stay with ${savedCity}. Which dish should I look for there?`,
-        user: input.user,
-      };
-    }
-    return {
-      text: cityPermissionReply(savedCity, input.pending.requestedCity),
-      user: input.user,
-    };
-  }
-
-  if (yes) {
-    const pin = CITY_PINS[input.pending.requestedCity];
-    const parsed = parseRequest(input.message, input.user);
-    const updated = await updateProfile(input.user.id, {
-      city: input.pending.requestedCity,
-      lat: pin?.lat,
-      lng: pin?.lng,
-      budget: parsed.statedPrice ? parsed.maxPrice : undefined,
-    });
-    const live = await emitTool(input.mcp, input.emit, "view_cart", {});
-    for (const item of live.cart?.items ?? []) {
-      await emitTool(input.mcp, input.emit, "remove_from_cart", { dish_id: item.dish_id });
-    }
-    return {
-      text: `Your profile city is now ${updated.city}. Which dish should I look for?`,
-      user: updated,
-    };
-  }
-  if (no) {
-    return {
-      text: `I'll keep ${savedCity} on your profile. Which dish should I look for there?`,
-      user: input.user,
-    };
-  }
-  return {
-    text: cityConfirmReply(input.pending.requestedCity, input.user.budget == null),
-    user: input.user,
-  };
 }
 
 function isExactCatalogueRefusal(text: string): boolean {

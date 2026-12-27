@@ -50,6 +50,7 @@ export function LocationControl({
     <>
       <button
         type="button"
+        data-location-control=""
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}

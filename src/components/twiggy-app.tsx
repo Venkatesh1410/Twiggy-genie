@@ -21,9 +21,12 @@ import { ChatPanel, isRefusalReply } from "@/components/genie/chat-panel";
 import { MenuBrowser } from "@/components/genie/menu-browser";
 import { OrderPlaced } from "@/components/genie/order-placed";
 import { PreviewCard } from "@/components/genie/preview-card";
-import { ProfilePanel } from "@/components/genie/profile-panel";
 import { TrackingPanel } from "@/components/genie/tracking-panel";
 import { LocationControl } from "@/components/location-control";
+import {
+  ProfileDropdown,
+  type ProfilePrompt,
+} from "@/components/profile-dropdown";
 import type {
   CartItem,
   CartState,
@@ -48,6 +51,7 @@ export function TwiggyApp() {
   const [screen, setScreen] = useState<AppScreen>("home");
   const [user, setUser] = useState<UserProfile | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [profilePrompt, setProfilePrompt] = useState<ProfilePrompt | null>(null);
   const [mood, setMood] = useState<Mood>("default");
   const [cart, setCart] = useState<CartState>({ items: [] });
   const [cartError, setCartError] = useState<string | null>(null);
@@ -350,9 +354,31 @@ export function TwiggyApp() {
     setUser(next);
     moodTouched.current = false;
     setMood(moodFromProfile(next.diet));
+    setProfilePrompt(null);
     void refreshCart();
     void refreshLatestOrder();
   }
+
+  function openProfile(prompt: ProfilePrompt | null = null) {
+    setProfilePrompt(prompt);
+    setProfileOpen(true);
+  }
+
+  function closeProfile(open: boolean) {
+    setProfileOpen(open);
+    if (!open) setProfilePrompt(null);
+  }
+
+  useEffect(() => {
+    function onProfilePrompt(event: Event) {
+      const prompt = (event as CustomEvent<ProfilePrompt>).detail;
+      if (!prompt || typeof prompt !== "object") return;
+      setProfilePrompt(prompt);
+      setProfileOpen(true);
+    }
+    window.addEventListener("twiggy-profile-prompt", onProfilePrompt);
+    return () => window.removeEventListener("twiggy-profile-prompt", onProfilePrompt);
+  }, []);
 
   return (
     <div
@@ -367,7 +393,24 @@ export function TwiggyApp() {
           </div>
           {signedIn && user ? (
           <div className="twiggy-actions">
-            <LocationControl user={user} onSaved={applySavedProfile} />
+            <div
+              className="twiggy-profile-cluster"
+              style={{
+                position: "relative",
+                display: "inline-flex",
+                alignItems: "center",
+                maxWidth: "100%",
+              }}
+            >
+              <LocationControl user={user} onSaved={applySavedProfile} />
+              <ProfileDropdown
+                open={profileOpen}
+                user={user}
+                prompt={profilePrompt}
+                onOpenChange={closeProfile}
+                onSaved={applySavedProfile}
+              />
+            </div>
             <Button type="button" variant="outline" className="hidden h-11 px-4 md:inline-flex" onClick={() => setScreen("home")}>
               Home
             </Button>
@@ -381,7 +424,7 @@ export function TwiggyApp() {
               type="button"
               variant="outline"
               className="h-11 px-4"
-              onClick={() => setProfileOpen(true)}
+              onClick={() => openProfile()}
             >
               Profile
             </Button>
@@ -551,20 +594,10 @@ export function TwiggyApp() {
         >
           {cartStale ? "Retry" : `Cart ${cartCount}`}
         </Button>
-        <Button type="button" variant="outline" onClick={() => setProfileOpen(true)}>
+        <Button type="button" variant="outline" onClick={() => openProfile()}>
           Profile
         </Button>
       </nav>
-      ) : null}
-
-      {user ? (
-        <ProfilePanel
-          key={`${user.email ?? "guest"}-${user.city ?? ""}-${user.diet ?? ""}-${user.address ?? ""}`}
-          open={profileOpen}
-          onOpenChange={setProfileOpen}
-          user={user}
-          onSaved={applySavedProfile}
-        />
       ) : null}
     </div>
   );

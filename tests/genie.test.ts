@@ -592,20 +592,28 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
       message: "help me with a lunch in mumbai under 300...i am non vegetarian but am allergic to fish",
     });
     assert.equal(turn.placed, false);
-    assert.match(turn.text, /Bengaluru/);
-    assert.match(turn.text, /vegetarian/i);
     assert.match(turn.text, /Mumbai/);
     assert.match(turn.text, /non-veg|non vegetarian|non-vegetarian/i);
-    assert.match(turn.text, /profile/i);
-    assert.match(turn.text, /wants to help/i);
+    assert.match(turn.text, /left the cart as it is/i);
+    assert.match(turn.text, /update the profile here/i);
     assert.doesNotMatch(turn.text, /planner is answering/i);
     assert.doesNotMatch(turn.text, /Masala Dosa|Sweet Corner/i);
     assert.equal(mutatingCalls(turn).length, 0);
+    assert.equal(turn.profile_prompt?.type, "profile_prompt");
+    assert.equal(turn.profile_prompt?.requested.city, "Mumbai");
+    assert.equal(turn.profile_prompt?.requested.diet, "nonveg");
+    assert.deepEqual(turn.profile_prompt?.requested.allergens, ["fish"]);
+    assert.equal(turn.profile_prompt?.current.city, "Bengaluru");
+    assert.equal(turn.profile_prompt?.current.diet, "veg");
     const after = await commerce.getCart(user);
     assert.equal(after.items[0]?.dish_id, before.items[0]?.dish_id);
     assert.equal(after.items[0]?.quantity, before.items[0]?.quantity);
     assert.equal(after.total, before.total);
-    assert.ok(sentenceCount(turn.text) <= 2);
+    const profile = await auth.getUserById(user.id);
+    assert.equal(profile?.city, "Bengaluru");
+    assert.equal(profile?.diet, "veg");
+    assert.deepEqual(profile?.allergens, ["peanut"]);
+    assert.equal(profile?.budget, 400);
   });
 
   test("anon veg and non veg requests are refused on a veg profile", async () => {
@@ -625,16 +633,61 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     for (const message of ["i want anon veg food", "i want a non veg food", "i want non-veg", "i want nonveg food"]) {
       const turn = await genie.runGenieTurn({ user, message });
       assert.equal(turn.placed, false);
-      assert.match(turn.text, /vegetarian/i);
-      assert.match(turn.text, /non-veg|non veg|profile/i);
-      assert.match(turn.text, /wants to help with a vegetarian dish/i);
+      assert.match(turn.text, /non-veg/i);
+      assert.match(turn.text, /left the cart as it is/i);
+      assert.match(turn.text, /update the profile here/i);
       assert.doesNotMatch(turn.text, /planner is answering/i);
       assert.equal(mutatingCalls(turn).length, 0);
+      assert.equal(turn.profile_prompt?.requested.diet, "nonveg");
       const cart = await commerce.getCart(user);
       assert.equal(cart.items[0]?.dish_id, before.items[0]?.dish_id);
       assert.equal(cart.total, before.total);
       assert.doesNotMatch(turn.text, /Medu Vada/i);
+      const profile = await auth.getUserById(user.id);
+      assert.equal(profile?.diet, "veg");
     }
+  });
+
+  test("gimme something non veg in delhi of any price returns a profile prompt", async () => {
+    const { user } = await freshUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 400,
+    });
+    await genie.runGenieTurn({
+      user,
+      message: "a vegetarian dinner under 350",
+    });
+    const before = await commerce.getCart(user);
+    assert.ok(before.items.length > 0);
+    const turn = await genie.runGenieTurn({
+      user,
+      message: "gimme something non veg in delhi of any price",
+    });
+    assert.equal(turn.placed, false);
+    assert.equal(
+      turn.text,
+      "Delhi and non-veg are different from your saved profile. I left the cart as it is. You can update the profile here.",
+    );
+    assert.equal(turn.profile_prompt?.type, "profile_prompt");
+    assert.equal(turn.profile_prompt?.requested.city, "Delhi");
+    assert.equal(turn.profile_prompt?.requested.diet, "nonveg");
+    assert.equal(turn.profile_prompt?.requested.budget, null);
+    assert.equal(turn.profile_prompt?.current.city, "Bengaluru");
+    assert.equal(turn.profile_prompt?.current.diet, "veg");
+    assert.equal(turn.profile_prompt?.current.budget, 400);
+    const done = turn.events.find((event) => event.type === "done");
+    assert.deepEqual(done?.profile_prompt, turn.profile_prompt);
+    assert.equal(mutatingCalls(turn).length, 0);
+    const cart = await commerce.getCart(user);
+    assert.equal(cart.items[0]?.dish_id, before.items[0]?.dish_id);
+    assert.equal(cart.total, before.total);
+    const profile = await auth.getUserById(user.id);
+    assert.equal(profile?.city, "Bengaluru");
+    assert.equal(profile?.diet, "veg");
+    assert.equal(profile?.budget, 400);
+    assert.deepEqual(profile?.allergens, ["peanut"]);
   });
 
   test("a Mumbai nonveg fish-allergy profile gets a matching non-veg dish under 300", async () => {
@@ -984,13 +1037,19 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     });
     const turn = await genie.runGenieTurn({ user, message: "something good in Mumbai" });
     assert.equal(turn.placed, false);
-    assert.match(turn.text, /Your saved city is Bengaluru/);
-    assert.match(turn.text, /Do you want me to look in Mumbai\?/);
+    assert.equal(
+      turn.text,
+      "Mumbai is different from your saved profile. I left the cart as it is. You can update the profile here.",
+    );
+    assert.equal(turn.profile_prompt?.type, "profile_prompt");
+    assert.equal(turn.profile_prompt?.requested.city, "Mumbai");
+    assert.equal(turn.profile_prompt?.current.city, "Bengaluru");
     const profile = await auth.getUserById(user.id);
     assert.equal(profile?.city, "Bengaluru");
     assert.equal((await commerce.getCart(user)).items.length, 0);
     const searches = turn.events.filter((event) => event.type === "tool_call" && event.name === "search_restaurants");
     assert.equal(searches.length, 0);
+    assert.equal(mutatingCalls(turn).length, 0);
   });
 
   test("profile city changes only after a second confirmation", async () => {
@@ -1003,13 +1062,13 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     await genie.runGenieTurn({ user, message: "something good in Mumbai" });
     const firstYes = await genie.runGenieTurn({ user, message: "yes" });
     assert.equal(firstYes.placed, false);
-    assert.match(firstYes.text, /Are you sure you want to update your profile to Mumbai\?/);
     assert.equal((await auth.getUserById(user.id))?.city, "Bengaluru");
 
     const secondYes = await genie.runGenieTurn({ user, message: "yes" });
     assert.equal(secondYes.placed, false);
-    assert.equal((await auth.getUserById(user.id))?.city, "Mumbai");
-    assert.match(secondYes.text, /Mumbai/);
+    assert.equal((await auth.getUserById(user.id))?.city, "Bengaluru");
+    assert.equal((await auth.getUserById(user.id))?.diet, "veg");
+    assert.equal((await auth.getUserById(user.id))?.budget, 400);
   });
 
   test("saying no to Mumbai keeps recommendations in Bengaluru", async () => {
@@ -1022,8 +1081,8 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     await genie.runGenieTurn({ user, message: "something good in Mumbai" });
     const turn = await genie.runGenieTurn({ user, message: "no" });
     assert.equal(turn.placed, false);
-    assert.match(turn.text, /Bengaluru/);
     assert.equal((await auth.getUserById(user.id))?.city, "Bengaluru");
+    assert.equal((await commerce.getCart(user)).items.length, 0);
   });
 
   test("an ETA question does not change the cart", async () => {

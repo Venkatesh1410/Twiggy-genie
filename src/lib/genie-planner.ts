@@ -7,7 +7,7 @@ import {
   missingDishReply,
   missingRestaurantReply,
   parseRequest,
-  profileConflict,
+  profileHandoff,
   shouldAskClarifyingQuestion,
   userAvoidsFish,
   type ParsedRequest,
@@ -447,10 +447,10 @@ export async function runDeterministicPlanner(input: {
     return answerStatusQuestion({ mcp, emit, cart, user });
   }
 
-  const conflict = profileConflict(parsed, user);
-  if (conflict.conflict) {
+  const handoff = profileHandoff(parsed, user);
+  if (handoff) {
     return {
-      text: conflict.reply,
+      text: handoff.reply,
       preview: null,
       confirmation_id: null,
       awaiting: null,
