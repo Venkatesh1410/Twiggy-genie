@@ -110,6 +110,9 @@ export function TwiggyApp() {
   const [pendingGenieMessage, setPendingGenieMessage] = useState<string | null>(null);
   const homeCuisine = "";
   const moodTouched = useRef(false);
+  const lastGenieMessage = useRef<string | null>(null);
+  const pendingProfileMessage = useRef<string | null>(null);
+  const profileSaveCommitted = useRef(false);
 
   const signedIn = Boolean(user);
 
@@ -417,13 +420,26 @@ export function TwiggyApp() {
 
   function closeProfile(open: boolean) {
     setProfileOpen(open);
-    if (!open) setProfilePrompt(null);
+    if (!open) {
+      setProfilePrompt(null);
+      if (!profileSaveCommitted.current) pendingProfileMessage.current = null;
+      profileSaveCommitted.current = false;
+    }
+  }
+
+  function retryGenieAfterProfileSave(next: UserProfile) {
+    profileSaveCommitted.current = true;
+    applySavedProfile(next);
+    const original = pendingProfileMessage.current;
+    pendingProfileMessage.current = null;
+    if (original) setPendingGenieMessage(original);
   }
 
   useEffect(() => {
     function onProfilePrompt(event: Event) {
       const prompt = (event as CustomEvent<ProfilePrompt>).detail;
       if (!prompt || typeof prompt !== "object") return;
+      pendingProfileMessage.current = lastGenieMessage.current;
       setProfilePrompt(prompt);
       setProfileOpen(true);
     }
@@ -547,7 +563,7 @@ export function TwiggyApp() {
                 user={user}
                 prompt={profilePrompt}
                 onOpenChange={closeProfile}
-                onSaved={applySavedProfile}
+                onSaved={retryGenieAfterProfileSave}
               />
             </div>
             <Button type="button" variant="outline" className="twiggy-chip twiggy-desktop-only h-11 px-4" style={navChip} onClick={() => setScreen("home")}>
@@ -669,7 +685,8 @@ export function TwiggyApp() {
                 setLastGenieReply(text);
                 if (isRefusalReply(text)) setPreview(null);
               }}
-              onUserMessage={() => {
+              onUserMessage={(text) => {
+                lastGenieMessage.current = text;
                 setLastGenieReply(null);
               }}
               onPreview={(next) => {

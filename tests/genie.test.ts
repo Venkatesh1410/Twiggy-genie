@@ -690,6 +690,47 @@ describe("Twiggy Genie", { timeout: 180000 }, () => {
     assert.deepEqual(profile?.allergens, ["peanut"]);
   });
 
+  test("under 400 nonveg retries after a confirmed profile save and waits for Yes", async () => {
+    const { user } = await freshUser({
+      diet: "veg",
+      allergens: ["peanut"],
+      city: "Bengaluru",
+      budget: 400,
+    });
+    const conflict = await genie.runGenieTurn({ user, message: "under 400 nonveg" });
+    assert.equal(conflict.placed, false);
+    assert.equal(
+      conflict.text,
+      "Non-veg is different from your saved profile. I left the cart as it is. You can update the profile here.",
+    );
+    assert.equal(conflict.profile_prompt?.requested.diet, "nonveg");
+    assert.equal(mutatingCalls(conflict).length, 0);
+    assert.equal((await commerce.getCart(user)).items.length, 0);
+    assert.equal((await commerce.listOrders(user)).length, 0);
+
+    const saved = await auth.updateProfile(user.id, { diet: "nonveg" });
+    assert.equal(saved.diet, "nonveg");
+    const retry = await genie.runGenieTurn({ user: saved, message: "under 400 nonveg" });
+    assert.equal(retry.placed, false);
+    assert.equal(retry.profile_prompt, null);
+    const cart = await commerce.getCart(saved);
+    assert.equal(cart.items.length, 1);
+    const dish = await commerce.getDish(cart.items[0]!.dish_id);
+    const restaurant = cart.restaurant_id ? await commerce.getRestaurant(cart.restaurant_id) : null;
+    assert.ok(dish);
+    assert.equal(dish.veg_type, "nonveg");
+    assert.ok(dish.price <= 400);
+    assert.equal(restaurant?.city, "Bengaluru");
+    assert.equal(dish.allergens.map((value) => value.toLowerCase()).includes("peanut"), false);
+    assert.match(retry.text, new RegExp(dish.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+    assert.match(retry.text, /Reply yes to place/i);
+    assert.equal((await commerce.listOrders(saved)).length, 0);
+
+    const yesTurn = await genie.runGenieTurn({ user: saved, message: "yes" });
+    assert.equal(yesTurn.placed, true);
+    assert.equal((await commerce.listOrders(saved)).length, 1);
+  });
+
   test("a Mumbai nonveg fish-allergy profile gets a matching non-veg dish under 300", async () => {
     const { user } = await freshUser({
       diet: "nonveg",
